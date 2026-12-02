@@ -75,6 +75,7 @@ def hashes(salt: str, answers, where: str) -> list[str]:
 # 每一關有一把隨機的內容金鑰 CK。每個可接受的答案 a 都存一份 CK XOR KDF(a)，
 # 輸入正確答案就能還原 CK，再用 CK 解開這一關的內容盒。網站 app.js 的解法必須和這裡一致。
 SALT = ""
+SEED = ""  # 只存在本地（鹽 + 後台密碼），用來產生固定的關卡金鑰
 
 
 def kdf(text: str) -> bytes:
@@ -101,7 +102,8 @@ def seal(ck: bytes, obj) -> str:
 
 def lock(answers, where: str):
     """回傳 (CK, [{h: 驗證雜湊, w: 包好的金鑰}])"""
-    ck = os.urandom(32)
+    # 金鑰由本地的 SEED 和關卡名稱決定：同一份內容重新 build，金鑰不變，玩家手機上的進度不會失效
+    ck = hashlib.sha256(f"{SALT}\nCK\n{SEED}\n{where}".encode("utf-8")).digest()
     seen, entries = set(), []
     for a in answers or []:
         n = normalize(a)
@@ -157,11 +159,12 @@ def build_slip(slip: str):
 
 # ---------------------------------------------------------------- main
 def main() -> int:
-    global SALT
+    global SALT, SEED
     check_only = "--check" in sys.argv
     data = tomllib.loads(SRC.read_text(encoding="utf-8"))
     meta = data["meta"]
     SALT = salt = meta["salt"]
+    SEED = f"{salt}\n{meta['admin_password']}"
 
     # ------------------------------------------------------------ lines
     lines = {}

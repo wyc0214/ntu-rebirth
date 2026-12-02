@@ -973,6 +973,36 @@
   }
 
   /* ================================================================ start */
+  /** 網站更新後，舊進度裡打不開的金鑰要丟掉，避免畫面壞掉。 */
+  function sanitizeSave() {
+    if (!S) return;
+    let changed = false;
+    for (const name of Object.keys(S.keys)) {
+      let ok = !!G.boxes[name];
+      if (ok) { try { openBox(G.boxes[name], S.keys[name]); } catch (e) { ok = false; } }
+      if (!ok) { delete S.keys[name]; changed = true; }
+    }
+    if (!S.keys.first && ['gate', 'choose', 'play'].includes(S.stage)) { S.stage = 'first'; changed = true; }
+    LINES.forEach((l) => {
+      let broken = !S.keys.first;
+      G.order[l].forEach((id) => {
+        if (!S.keys[id]) broken = true;
+        else if (broken) { delete S.keys[id]; changed = true; }
+      });
+      const fr = Math.min(G.order[l].filter((id) => S.keys[id]).length + 1, 10);
+      if (S.pos[l] > fr) { S.pos[l] = fr; changed = true; }
+    });
+    if (S.merged && !S.keys.overlap) { S.merged = false; changed = true; }
+    if (changed) save();
+  }
+  sanitizeSave();
+  // 網站更新前登入的後台，金鑰可能已經對不上，對不上就要重新登入
+  if (ADMIN) {
+    try { openBox(G.boxes.first, ADMIN.first); } catch (e) {
+      ADMIN = null;
+      try { sessionStorage.removeItem(ADMIN_STORE); } catch (err) { /* ignore */ }
+    }
+  }
   if (S && S.ending && !S.keys.final) S.ending = null;
   render();
   if (/[?&#]admin\b/.test(location.search + location.hash)) {
