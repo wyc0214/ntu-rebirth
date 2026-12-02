@@ -1,0 +1,63 @@
+# 圖片清單
+
+把圖片照下面的檔名放進這個資料夾，網站就會自動顯示；還沒放的會顯示「圖片待補」。
+`.heic`、`.tif` 瀏覽器打不開，請先轉成 `.jpg`。手機上用，建議寬度 1200px 以內、單張 500KB 以下。
+
+「來源」是 Notion 上的頁面與原始檔名。標「需補」的是 Notion 上沒有、但玩家在手機上解題需要的照片。
+
+## 魄線
+
+| 檔名 | 來源 |
+| --- | --- |
+| pho-1-1-hint.jpg | **需補**：第一站的線索照片（不寫地名，用照片提示文學院） |
+| pho-1-1-a.jpg | 體育場＋博雅 第一點：857617_0.jpg |
+| pho-1-1-b.jpg | 體育場＋博雅 第一點：857616_0.jpg |
+| pho-1-2-a.jpg | 體育場＋博雅 第二點 故事：857632_0.jpg |
+| pho-1-2-puzzle.png | 體育場＋博雅 第二點 謎題：image.png |
+| pho-1-3-a.jpg | 體育場＋博雅 第三點 故事：857643_0.jpg |
+| pho-1-3-puzzle.png | 體育場＋博雅 第三點：斑駁紅色公告牌上的人員字樣.png |
+| pho-2-1-puzzle.png | 醉月湖 第一點 謎題：050AF19F-0530-46E8-93A8-D651F2D2B6CF.png |
+| pho-2-1-board.jpg | 醉月湖 第一點 題解：IMG_4650.heic（解析牌） |
+| pho-2-1-next.jpg | 醉月湖 第一點 下一地點：IMG_4636.heic |
+| pho-2-2-a.jpg | 醉月湖 第二點 題解：IMG_4619.heic |
+| pho-2-2-b.jpg | 醉月湖 第二點 題解：IMG_4616.heic |
+| pho-2-2-c.jpg | 醉月湖 第二點 題解：IMG_4638.heic（可能太直接，請確認） |
+| pho-2-3-puzzle.jpg | 醉月湖 第三點 謎題：IMG_4625.heic |
+| pho-2-3-stele.jpg | 醉月湖 第三點 題解：IMG_4605.heic（石碑） |
+| pho-3-1-a.jpg | 辛亥路後門 第一點：IMG_7388.heic（黑影圖） |
+| pho-3-1-b.jpg | 辛亥路後門 第一點：IMG_7430.jpeg |
+| pho-3-1-c.png | 辛亥路後門 第一點：image.png |
+| pho-3-2-tree1.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7395.jpeg |
+| pho-3-2-tree2.png | 辛亥路後門 第二點 第二棵樹：image.png（真值表） |
+| pho-3-2-tree3.png | 辛亥路後門 第二點 第三棵樹：image.png（MST） |
+| pho-3-2-tree4.png | 辛亥路後門 第二點 第四棵樹：image.png |
+
+## 靈魂線
+
+| 檔名 | 來源 |
+| --- | --- |
+| hun-1-1-hint.jpg | **需補**：第一站的線索照片（用照片提示行政大樓） |
+| hun-1-1-poem.jpg | 椰林舟山 第一點：E5374C03-CA89-415D-9B82-F6B94ED822B4.jpeg |
+| hun-1-1-building.jpg | **需補**：行政大樓正門上窗兩旁的裝飾 |
+| hun-1-2-a.jpg | 椰林舟山 第二點：IMG_4722.jpg |
+| hun-1-2-b.png | 椰林舟山 第二點：螢幕擷取畫面_2026-11-29_142016.png |
+| hun-1-2-c.jpg | 椰林舟山 第二點：S__131014659.jpg |
+| hun-1-2-d.png | 椰林舟山 第二點：螢幕擷取畫面_2026-11-29_142016_-_複製.png |
+| hun-1-2-e.png | 椰林舟山 第二點：文字隨機方向2.png |
+| hun-1-3-photo.jpg | 椰林舟山 第三點：497CD51F-389C-4B12-AA57-0493C3E8EB44.jpg |
+| hun-1-3-tree.png | 椰林舟山 第三點：Tree.png |
+| hun-2-1-a.jpg | 管院＋二活 第一點：S__127164422_0.jpg |
+| hun-2-1-b.jpg | 管院＋二活 第一點：鹿鳴堂.tif |
+| hun-2-2-a.jpg | 管院＋二活 第二點：S__127164426_0.jpg |
+| hun-2-2-b.png | 管院＋二活 第二點：LIFE.png |
+| hun-2-3-a.jpg | 管院＋二活 第三點：S__127164429_0.jpg |
+| hun-2-3-b.png | 管院＋二活 第三點：opendoc.png |
+| hun-3-1-puzzle.png | 臺大農場 第一點：image.png |
+| hun-3-1-board.jpg | **需補**：瑠公圳水源池旁的生態看板（要看得到生物學名） |
+| hun-3-2-a.png | 臺大農場 第二點：截圖_2026-11-26_晚上7.54.34.png |
+| hun-3-2-b.png | 臺大農場 第二點：image.png |
+| hun-3-2-sign.jpg | 臺大農場 第二點 題解：IMG_9415_2.heic（田心房招牌） |
+| hun-3-3-puzzle.png | 臺大農場 第三點：letter-puzzle.png |
+| hun-3-3-pump.jpg | 臺大農場 第三點 題解：IMG_9463.heic（正昌牌水泵浦） |
+
+不要放有標答案的題解圖（例如 Tree_Ans.png、LIFE_Ans.png、解答1/2.png），因為放進 images/ 的檔案任何人都看得到。

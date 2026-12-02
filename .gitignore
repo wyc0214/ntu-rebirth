@@ -1,0 +1,8 @@
+# 明文答案只留在本地，不要推上 GitHub
+content/game.toml
+content/*.toml
+!content/*.example.toml
+
+__pycache__/
+.DS_Store
+Thumbs.db
