@@ -212,6 +212,12 @@ def main() -> int:
             warnings.append(f"{pid}：沒有設定課程")
         for field in ("story", "puzzle", "success"):
             images.update(IMG_RE.findall(raw.get(field, "") or ""))
+        parts = []
+        for i, part in enumerate(raw.get("parts", []) or []):
+            if not (part.get("body") or "").strip():
+                errors.append(f"{pid}：第 {i + 1} 個分頁沒有內容")
+            images.update(IMG_RE.findall(part.get("body", "") or ""))
+            parts.append({"title": part.get("title") or f"第 {i + 1} 部分", "body": (part.get("body") or "").strip()})
 
         ck, ans = lock(raw.get("answers"), pid)
         by_line[line][step] = {
@@ -223,6 +229,7 @@ def main() -> int:
                 "hideTitle": bool(raw.get("hide_title", False)),
                 "story": raw.get("story", "").strip(),
                 "puzzle": raw.get("puzzle", "").strip(),
+                "parts": parts,
                 "hints": raw.get("hints", []),
                 "ans": ans,
                 "eggs": [{"h": [digest(salt, a) for a in e.get("answers", [])], "text": e.get("text", "")}

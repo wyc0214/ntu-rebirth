@@ -12,7 +12,7 @@
   const STORE = 'ntu-rebirth:save:v' + G.version;
   const ADMIN_STORE = 'ntu-rebirth:admin:v' + G.version;
   const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const NUM = ['一', '二', '三'];
+  const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   const $app = document.getElementById('app');
   const $modal = document.getElementById('modal-root');
 
@@ -114,7 +114,7 @@
   function loadSave() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE));
-      if (s && s.v === G.version) { s.seen = s.seen || {}; return s; }
+      if (s && s.v === G.version) { s.seen = s.seen || {}; s.part = s.part || {}; return s; }
     } catch (e) { /* 私密模式或被清除 */ }
     return null;
   }
@@ -129,7 +129,7 @@
     return {
       v: G.version, startedAt: Date.now(), gameDate: `${d.getMonth() + 1} 月 ${d.getDate()} 日`,
       stage: 'prologue', keys: {}, pos: { pho: 1, hun: 1 }, active: 'pho',
-      hints: {}, merged: false, overlapOpen: false, ending: null, seen: {},
+      hints: {}, merged: false, overlapOpen: false, ending: null, seen: {}, part: {},
     };
   }
   const seen = (k) => !!(S && S.seen && S.seen[k]);
@@ -514,7 +514,7 @@
         <h2 class="point-title">${esc(c.title)}</h2>
       </header>
       ${c.story ? `<section class="prose story">${md(c.story)}</section>` : ''}
-      ${c.puzzle ? `<section class="doc rv-group"><div class="doc-tab rv">謎題</div><div class="prose">${md(c.puzzle)}</div></section>` : ''}
+      ${puzzleBlock(c)}
       ${solved ? '' : `${hintsBlock(c.id, c.hints)}
         <form class="answer rv ui" data-form="point" data-line="${line}" data-step="${step}" autocomplete="off">
           <label class="sr" for="ans">答案</label>
@@ -524,6 +524,43 @@
         <p class="feedback" id="fb" aria-live="polite"></p>`}
     </article>
     ${solved ? solvedView(line, step) : ''}`;
+  }
+
+  /** 謎題區：一般的站直接顯示；有分頁（parts）的站先顯示按鈕，點了才進到那一頁。 */
+  function puzzleBlock(c) {
+    const parts = c.parts || [];
+    if (!parts.length) {
+      return c.puzzle ? `<section class="doc"><div class="doc-tab rv">謎題</div><div class="prose">${md(c.puzzle)}</div></section>` : '';
+    }
+    const sel = S.part[c.id];
+    if (sel === undefined || !parts[sel]) {
+      return `<section class="doc parts" id="puzzle" data-rk="pp:${c.id}">
+        <div class="doc-tab rv">謎題</div>
+        ${c.puzzle ? `<div class="prose">${md(c.puzzle)}</div>` : ''}
+        <div class="part-grid">${parts.map((pt, i) => {
+          const been = seen(`pt:${c.id}:${i}`);
+          return `<button class="part-btn rv ui${been ? ' seen' : ''}" data-act="part" data-id="${esc(c.id)}" data-i="${i}">
+            <span class="part-ico" aria-hidden="true"><i></i></span>
+            <span class="part-no">${NUM[i] || i + 1}</span>
+            <span class="part-name">${esc(pt.title)}</span>
+            <span class="part-state">${been ? '看過了' : '還沒看'}</span>
+          </button>`;
+        }).join('')}</div>
+      </section>`;
+    }
+    const pt = parts[sel];
+    const next = parts[sel + 1];
+    return `<section class="doc part-view" id="puzzle" data-rk="pt:${c.id}:${sel}">
+      <div class="doc-tab">${esc(pt.title)}</div>
+      <nav class="part-bar" aria-label="切換">
+        <button class="link-btn" data-act="part" data-id="${esc(c.id)}" data-i="-1">回到總覽</button>
+        <span class="part-chips">${parts.map((x, i) => `<button class="${i === sel ? 'on' : ''}" data-act="part" data-id="${esc(c.id)}" data-i="${i}" aria-label="${esc(x.title)}"${i === sel ? ' aria-current="true"' : ''}>${NUM[i] || i + 1}</button>`).join('')}</span>
+      </nav>
+      <div class="prose">${md(pt.body)}</div>
+      <div class="part-foot rv ui">${next
+        ? `<button class="btn ghost block" data-act="part" data-id="${esc(c.id)}" data-i="${sel + 1}">下一頁：${esc(next.title)}</button>`
+        : `<button class="btn ghost block" data-act="part" data-id="${esc(c.id)}" data-i="-1">回到總覽</button>`}</div>
+    </section>`;
   }
 
   function solvedView(line, step) {
@@ -713,6 +750,14 @@
       case 'switch': if (S.active === ds.line) return; S.active = ds.line; break;
       case 'goto': S.pos[S.active] = Math.min(+ds.step, frontier(S.active)); break;
       case 'hint': S.hints[ds.id] = (S.hints[ds.id] || 0) + 1; top = false; break;
+      case 'part': {
+        if (+ds.i < 0) delete S.part[ds.id]; else S.part[ds.id] = +ds.i;
+        save();
+        render();
+        const el = document.getElementById('puzzle');
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 84 });
+        return;
+      }
       case 'slip-submit': return submitSlip();
       case 'open-overlap': S.overlapOpen = true; top = false; break;
       case 'book': ui.sheet = 'book'; ui.bookTab = ds.tab || (S.ending && S.merged ? 'overlay' : S.active); renderSheet(); return;
