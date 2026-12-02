@@ -11,6 +11,8 @@
   const LINES = ['pho', 'hun'];
   const STORE = 'ntu-rebirth:save:v' + G.version;
   const ADMIN_STORE = 'ntu-rebirth:admin:v' + G.version;
+  const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const NUM = ['一', '二', '三'];
   const $app = document.getElementById('app');
   const $modal = document.getElementById('modal-root');
 
@@ -93,11 +95,11 @@
     const bin = atob(b64);
     const data = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
-    const key = fromHex(keyHex);
     const seed = new Uint8Array(36);
-    seed.set(key);
+    seed.set(fromHex(keyHex));
+    const sv = new DataView(seed.buffer);
     for (let j = 0, pos = 0; pos < data.length; j++, pos += 32) {
-      new DataView(seed.buffer).setUint32(32, j);
+      sv.setUint32(32, j);
       const ks = sha256(seed);
       for (let i = 0; i < 32 && pos + i < data.length; i++) data[pos + i] ^= ks[i];
     }
@@ -106,13 +108,13 @@
 
   /* ================================================================ state */
   let S = loadSave();
-  const ui = { screen: S ? 'game' : 'title', sheet: null, bookTab: null, bookSem: 0, overlayPlayed: false };
+  const ui = { screen: 'title', sheet: null, bookTab: null, bookSem: 0 };
   let ADMIN = loadAdmin();
 
   function loadSave() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE));
-      if (s && s.v === G.version) return s;
+      if (s && s.v === G.version) { s.seen = s.seen || {}; return s; }
     } catch (e) { /* 私密模式或被清除 */ }
     return null;
   }
@@ -127,9 +129,11 @@
     return {
       v: G.version, startedAt: Date.now(), gameDate: `${d.getMonth() + 1} 月 ${d.getDate()} 日`,
       stage: 'prologue', keys: {}, pos: { pho: 1, hun: 1 }, active: 'pho',
-      hints: {}, merged: false, overlapOpen: false, ending: null,
+      hints: {}, merged: false, overlapOpen: false, ending: null, seen: {},
     };
   }
+  const seen = (k) => !!(S && S.seen && S.seen[k]);
+  const markSeen = (k) => { if (S) { S.seen[k] = 1; save(); } };
 
   /* ---------- 解密後的內容（只放記憶體） ---------- */
   const cache = {};
@@ -147,6 +151,7 @@
   const frontier = (line) => Math.min(solvedCount(line) + 1, 10);
   const arrived = (line) => isSolved(line, 9);
   const library = (line) => (arrived(line) ? box(idOf(line, 9)).library : null);
+  const otherLine = (l) => (l === 'pho' ? 'hun' : 'pho');
 
   function content(line, step) {
     if (step === 1) { const f = box('first'); return f ? f.start[line] : null; }
@@ -165,20 +170,22 @@
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   const IMG_LINE = /^!\[([^\]]*)\]\(([\w.\-]+)\)$/;
 
-  /** 簡易排版：段落、【系統訊息】、清單、表格、圖片。 */
+  /** 排版：每一行都是獨立的一行，會一行一行浮現；【】是系統訊息，會用打字的方式出現。 */
   function md(text) {
     if (!text) return '';
     text = String(text).replace(/\{\{遊戲日期\}\}/g, S ? S.gameDate : '');
     const out = [];
     for (const block of text.split(/\n\s*\n/)) {
       const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+      const parts = [];
       let i = 0;
       while (i < lines.length) {
         const kind = lineKind(lines[i]);
         const group = [];
         while (i < lines.length && lineKind(lines[i]) === kind) group.push(lines[i++]);
-        out.push(renderGroup(kind, group));
+        parts.push(renderGroup(kind, group));
       }
+      if (parts.length) out.push(`<div class="para">${parts.join('')}</div>`);
     }
     return out.join('');
   }
@@ -191,57 +198,210 @@
   }
   function renderGroup(kind, g) {
     if (kind === 'img') return g.map((l) => { const [, alt, f] = l.match(IMG_LINE); return figure(f, alt); }).join('');
-    if (kind === 'sys') return `<div class="sys">${g.map((l) => `<div class="sys-line">${inline(l)}</div>`).join('')}</div>`;
-    if (kind === 'li') return `<ul>${g.map((l) => `<li>${inline(l.replace(/^[-•]\s+/, ''))}</li>`).join('')}</ul>`;
+    if (kind === 'sys') return `<div class="sys">${g.map((l) => `<div class="sys-line rv type">${esc(l)}</div>`).join('')}</div>`;
+    if (kind === 'li') return `<ul>${g.map((l) => `<li class="rv">${inline(l.replace(/^[-•]\s+/, ''))}</li>`).join('')}</ul>`;
     if (kind === 'tr') {
       const rows = g.filter((l) => !/^\|?\s*:?-{2,}/.test(l))
         .map((l) => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()));
       const [head, ...body] = rows;
-      return `<div class="table-wrap"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>` +
+      return `<div class="table-wrap rv"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>` +
         `<tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     }
-    return `<p>${g.map(inline).join('<br>')}</p>`;
+    return g.map((l) => `<p class="ln rv">${inline(l)}</p>`).join('');
   }
   function figure(file, alt) {
-    return `<figure class="img" data-file="${esc(file)}"><img src="images/${esc(file)}" alt="${esc(alt)}" loading="lazy">` +
+    return `<figure class="img rv" data-file="${esc(file)}"><img src="images/${esc(file)}" alt="${esc(alt)}" loading="lazy">` +
       `<figcaption class="missing"><span class="cam" aria-hidden="true"></span>圖片待補<small>${esc(alt || '')}<br>${esc(file)}</small></figcaption></figure>`;
   }
-  // 圖片載入失敗就顯示「待補」框
   document.addEventListener('error', (e) => {
     const img = e.target;
     if (img.tagName === 'IMG' && img.closest('figure.img')) img.closest('figure.img').classList.add('is-missing');
   }, true);
 
+  /** 魂魄分離的標題：琥珀與青色兩層錯開，中間是本體。 */
+  function split(text, cls = '') {
+    const t = esc(text).replace(/\n/g, '<br>');
+    return `<span class="split ${cls}"><span class="sp sp-a" aria-hidden="true">${t}</span><span class="sp sp-b" aria-hidden="true">${t}</span><span class="sp sp-m">${t}</span></span>`;
+  }
+
+  /* ================================================================ reveal
+   * 每個 [data-rk] 區塊第一次出現時，裡面的 .rv 一個一個浮現，.type 一個字一個字打出來。
+   * 看過的區塊再出現就直接顯示。點一下畫面可以略過。 */
+  let job = null;
+  const $skip = document.getElementById('skip');
+
+  function reveal(root) {
+    cancelReveal(true);
+    const all = [...root.querySelectorAll('.rv')];
+    const todo = [];
+    const keys = new Set();
+    for (const el of all) {
+      const sec = el.closest('[data-rk]');
+      const key = sec && sec.dataset.rk;
+      if (REDUCED || (key && seen(key))) continue;
+      if (key) keys.add(key);
+      el.classList.add('pre');
+      if (el.classList.contains('type')) { el.dataset.full = el.textContent; el.textContent = ''; }
+      todo.push(el);
+    }
+    keys.forEach((k) => { if (!k.startsWith('once:')) markSeen(k); });
+    if (!todo.length) return;
+    const j = { items: todo, i: 0, timer: null, dead: false };
+    job = j;
+    document.body.classList.add('revealing');
+    const next = () => {
+      if (j.dead) return;
+      if (j.i >= j.items.length) return done(j);
+      const el = j.items[j.i++];
+      el.classList.add('in');
+      follow(el);
+      if (el.classList.contains('type')) return typeOut(el, j, next);
+      j.timer = setTimeout(next, pause(el, j.items[j.i]));
+    };
+    j.timer = setTimeout(next, 280);
+  }
+  function pause(el, nextEl) {
+    const len = el.textContent.trim().length;
+    let ms;
+    if (el.classList.contains('ui')) ms = 90;
+    else if (el.tagName === 'FIGURE' || el.classList.contains('table-wrap')) ms = 260;
+    else if (el.closest('.doc')) ms = 120 + len * 14;
+    else ms = Math.min(1500, 300 + len * 46);
+    if (nextEl && nextEl.closest('.para') !== el.closest('.para')) ms += 320;
+    return ms;
+  }
+  function typeOut(el, j, next) {
+    const full = el.dataset.full || '';
+    let n = 0;
+    el.classList.add('typing');
+    const tick = () => {
+      if (j.dead) return;
+      n = Math.min(full.length, n + 1);
+      el.textContent = full.slice(0, n);
+      if (n < full.length) j.timer = setTimeout(tick, full[n - 1] === '。' || full[n - 1] === '…' ? 140 : 28);
+      else { el.classList.remove('typing'); j.timer = setTimeout(next, 360); }
+    };
+    tick();
+  }
+  function follow(el) {
+    const r = el.getBoundingClientRect();
+    const limit = window.innerHeight - 90;
+    if (r.bottom > limit) window.scrollBy({ top: r.bottom - limit + 20, behavior: REDUCED ? 'auto' : 'smooth' });
+  }
+  function done(j) {
+    if (job === j) job = null;
+    document.body.classList.remove('revealing');
+  }
+  function cancelReveal(finish) {
+    if (!job) return;
+    const j = job;
+    j.dead = true;
+    clearTimeout(j.timer);
+    if (finish) j.items.forEach(showNow);
+    done(j);
+  }
+  function showNow(el) {
+    el.classList.add('in');
+    el.classList.remove('typing');
+    if (el.dataset.full !== undefined) el.textContent = el.dataset.full;
+  }
+  document.addEventListener('click', (e) => {
+    if (!job) return;
+    if (e.target.closest('.topbar, #sheet, .modal, #admin-fab')) return;
+    e.stopImmediatePropagation();
+    cancelReveal(true);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (job && (e.key === ' ' || e.key === 'Enter') && !e.target.closest('input')) { e.preventDefault(); cancelReveal(true); }
+  });
+
+  /** 進入新區域的過場 */
+  let interToken = 0;
+  function interstitial(kicker, title) {
+    const token = ++interToken;
+    return new Promise((resolve) => {
+      if (REDUCED) return resolve();
+      const el = document.createElement('div');
+      el.className = 'inter';
+      el.innerHTML = `<div class="inter-k">${esc(kicker)}</div><div class="inter-t">${split(title)}</div>`;
+      document.body.appendChild(el);
+      const finish = () => { el.remove(); if (token === interToken) resolve(); };
+      el.addEventListener('click', finish);
+      setTimeout(() => el.classList.add('out'), 1700);
+      setTimeout(finish, 2300);
+    });
+  }
+
+  function flash() {
+    if (REDUCED) return;
+    const f = document.createElement('div');
+    f.className = 'flash';
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 900);
+  }
+
   /* ================================================================ render */
   function render() {
-    document.body.dataset.line = S && ui.screen === 'game' && (S.stage === 'play' || S.ending) ? S.active : '';
+    cancelReveal(false);
+    interToken++;
+    document.querySelectorAll('.inter').forEach((el) => el.remove());
+    const playing = S && ui.screen === 'game' && (S.stage === 'play' || S.ending);
+    document.body.dataset.line = playing ? S.active : '';
+    document.body.dataset.screen = !S || ui.screen === 'title' ? 'title' : S.ending ? 'ending' : S.stage;
     if (ui.screen === 'title' || !S) $app.innerHTML = titleScreen();
     else if (S.ending) $app.innerHTML = endingScreen();
     else if (S.stage === 'play') $app.innerHTML = playScreen();
     else $app.innerHTML = storyScreen();
     $app.querySelectorAll('[data-act]').forEach(bindAct);
     $app.querySelectorAll('form[data-form]').forEach(bindForm);
-    if (S && S.stage === 'first' && !S.ending) bindSlip();
+    if (S && S.stage === 'first' && !S.ending && ui.screen === 'game') bindSlip();
     renderSheet();
     renderAdminFab();
+    bg.setTone(document.body.dataset.line);
+
+    const inter = pendingInterstitial();
+    if (inter) {
+      $app.classList.add('held');
+      interstitial(inter[0], inter[1]).then(() => { $app.classList.remove('held'); reveal($app); });
+    } else {
+      $app.classList.remove('held');
+      reveal($app);
+    }
+  }
+
+  function pendingInterstitial() {
+    if (!S || ui.screen !== 'game' || S.ending || S.stage !== 'play') return null;
+    const line = S.active;
+    const pos = S.pos[line];
+    if (pos >= 10) {
+      const k = 'r:' + line + ':lib';
+      if (seen(k)) return null;
+      markSeen(k);
+      return ['終點', '總圖'];
+    }
+    if ((pos - 1) % 3 !== 0) return null;
+    const r = (pos - 1) / 3;
+    const k = 'r:' + line + ':' + r;
+    if (seen(k)) return null;
+    markSeen(k);
+    return [`${G.lines[line].full}　第${NUM[r]}區`, G.lines[line].regions[r]];
   }
 
   function titleScreen() {
     const has = !!S;
-    return `<main class="title-screen">
-      <div class="boot" aria-hidden="true">
-        <div>NTU-REGISTRAR // 教務系統 v2399.12</div>
-        <div>&gt; 載入學籍資料……<span class="err">失敗</span></div>
-        <div>&gt; 偵測到未畢業之遺憾 ×1</div>
-        <div>&gt; 重生程序待命<span class="cursor">_</span></div>
+    return `<main class="title-screen" data-rk="once:title">
+      <div class="boot">
+        <div class="rv type">教務系統 v2399.12　連線中</div>
+        <div class="rv type">載入學籍資料……失敗</div>
+        <div class="rv type">偵測到未畢業之遺憾 ×1</div>
       </div>
-      <h1 class="title"><span>重生之我要</span><span>奪回屬於我的學分</span></h1>
-      <p class="subtitle">${esc(G.meta.subtitle)}</p>
-      <div class="title-actions">
+      <h1 class="title rv">${split('重生之我要\n奪回屬於我的學分', 'drift')}</h1>
+      <p class="subtitle rv">${esc(G.meta.subtitle)}</p>
+      <div class="title-actions rv ui">
         ${has ? '<button class="btn primary" data-act="continue">繼續遊戲</button>' : ''}
         <button class="btn ${has ? 'ghost' : 'primary'}" data-act="new">開始新遊戲</button>
       </div>
-      <p class="fineprint">單機測試版：一支手機可以切換魂、魄兩條路線。<br>進度只存在這支手機的瀏覽器裡。</p>
+      <p class="fineprint rv ui">單機測試版：一支手機可以切換魂、魄兩條路線，進度存在這支手機的瀏覽器裡。</p>
     </main>`;
   }
 
@@ -249,39 +409,40 @@
   function storyScreen() {
     const st = S.stage;
     if (st === 'prologue') {
-      return chapter(G.prologue.title, md(G.prologue.text), '<button class="btn primary" data-act="to-first">繼續</button>');
+      return chapter('prologue', '序章', G.prologue.title, md(G.prologue.text),
+        '<button class="btn primary" data-act="to-first">繼續</button>');
     }
     if (st === 'first') {
       const f = G.first;
-      return chapter(f.title, md(f.intro) + `
-        <section class="slip-card">
-          <div class="slip" aria-label="泛黃的紙條">${slipCells(f.cells)}</div>
-          <div class="slip-caption">${md(f.puzzle)}</div>
+      return chapter('first', '序章', f.title, md(f.intro) + `
+        <div class="slip-card">
+          <div class="slip rv" aria-label="泛黃的紙條">${slipCells(f.cells)}</div>
+          <div class="doc-note">${md(f.puzzle)}</div>
           ${hintsBlock('first', f.hints)}
-          <button class="btn primary block" data-act="slip-submit">確認</button>
+          <button class="btn primary block rv ui" data-act="slip-submit">確認</button>
           <p class="feedback" id="fb" aria-live="polite"></p>
-        </section>`, '');
+        </div>`, '');
     }
     const fb = box('first');
-    if (st === 'gate') return chapter(fb.gateTitle, md(fb.after), '<button class="btn primary" data-act="to-choose">繼續</button>');
+    if (st === 'gate') return chapter('gate', '序章', fb.gateTitle, md(fb.after), '<button class="btn primary" data-act="to-choose">繼續</button>');
     if (st === 'choose') {
-      return chapter(fb.chooseTitle, md(fb.choose) + `
+      return chapter('choose', '序章', fb.chooseTitle, md(fb.choose) + `
         <div class="choose">
-          ${LINES.map((l) => `<button class="line-card" data-act="choose" data-line="${l}" style="--c:var(--${l})">
+          ${LINES.map((l) => `<button class="line-card rv ui" data-act="choose" data-line="${l}" style="--c:var(--${l})">
             <span class="glyph">${esc(G.lines[l].name)}</span>
             <span class="lc-name">${esc(G.lines[l].full)}<small>${esc(G.lines[l].area)}</small></span>
             <span class="lc-desc">${esc(G.lines[l].desc)}</span></button>`).join('')}
         </div>
-        <p class="fineprint center">單機測試版：選了之後，畫面上方也可以隨時切換到另一條線。</p>`, '');
+        <p class="fineprint rv ui">單機測試版：選好之後，畫面上方也可以隨時切換到另一條線。</p>`, '');
     }
     return '';
   }
 
-  function chapter(title, body, actions) {
-    return `<main class="chapter">
-      <header class="chapter-head"><span class="chapter-mark">序章</span><h1>${esc(title)}</h1></header>
+  function chapter(key, kicker, title, body, actions) {
+    return `<main class="chapter" data-rk="c:${key}">
+      <header class="chapter-head rv"><span class="chapter-k">${esc(kicker)}</span><h1>${split(title)}</h1></header>
       <div class="prose">${body}</div>
-      ${actions ? `<div class="actions">${actions}</div>` : ''}
+      ${actions ? `<div class="actions rv ui">${actions}</div>` : ''}
     </main>`;
   }
 
@@ -318,71 +479,69 @@
     const line = S.active;
     const pos = S.pos[line];
     return `${topbar()}${progress(line)}
-      <main class="stage" id="stage">${pos >= 10 ? libraryCard(line) : pointCard(line, pos)}</main>`;
+      <main class="stage" id="stage">${pos >= 10 ? libraryView(line) : pointView(line, pos)}</main>`;
   }
 
   function topbar() {
     return `<header class="topbar">
-      <div class="brand"><span>重生</span><small>2399</small></div>
-      <div class="seg" role="tablist">${LINES.map((l) => `<button role="tab" aria-selected="${S.active === l}" class="${S.active === l ? 'on' : ''}" data-act="switch" data-line="${l}" style="--c:var(--${l})">${esc(G.lines[l].full)}</button>`).join('')}</div>
-      <button class="book-btn" data-act="book" aria-label="打開學分簿"><span class="book-ico" aria-hidden="true"></span>學分簿</button>
+      <div class="switch" role="tablist" aria-label="切換路線">${LINES.map((l) => `<button role="tab" aria-selected="${S.active === l}" class="${S.active === l ? 'on' : ''}" data-act="switch" data-line="${l}" style="--c:var(--${l})"><b>${esc(G.lines[l].name)}</b><span>${esc(G.lines[l].full)}</span></button>`).join('')}</div>
+      <button class="book-btn" data-act="book"><span class="book-ico" aria-hidden="true"></span>學分簿</button>
     </header>`;
   }
 
   function progress(line) {
     const fr = frontier(line);
-    const dots = [];
-    for (let r = 0; r < 3; r++) {
-      let g = '';
-      for (let s = r * 3 + 1; s <= r * 3 + 3; s++) {
-        const cls = isSolved(line, s) ? 'done' : s === fr ? 'cur' : 'lock';
-        const here = S.pos[line] === s ? ' here' : '';
-        g += `<button class="dot ${cls}${here}" ${s <= fr ? `data-act="goto" data-step="${s}"` : 'disabled'} aria-label="第 ${s} 站"></button>`;
-      }
-      dots.push(`<div class="dot-group"><span class="region">${esc(G.lines[line].regions[r])}</span><div class="dots">${g}</div></div>`);
+    const nodes = [];
+    for (let s = 1; s <= 9; s++) {
+      const cls = isSolved(line, s) ? 'done' : s === fr ? 'cur' : 'lock';
+      const here = S.pos[line] === s ? ' here' : '';
+      const gap = s % 3 === 1 && s > 1 ? ' gap' : '';
+      nodes.push(`<button class="node ${cls}${here}${gap}" ${s <= fr ? `data-act="goto" data-step="${s}"` : 'disabled'} aria-label="第 ${s} 站"></button>`);
     }
     const lib = arrived(line);
-    dots.push(`<div class="dot-group end"><span class="region">總圖</span><div class="dots"><button class="dot lib ${lib ? 'done' : 'lock'}${S.pos[line] === 10 ? ' here' : ''}" ${lib ? 'data-act="goto" data-step="10"' : 'disabled'} aria-label="總圖"></button></div></div>`);
-    return `<nav class="progress" aria-label="進度">${dots.join('')}</nav>`;
+    nodes.push(`<button class="node lib gap ${lib ? 'done' : 'lock'}${S.pos[line] === 10 ? ' here' : ''}" ${lib ? 'data-act="goto" data-step="10"' : 'disabled'} aria-label="總圖"></button>`);
+    const pct = (solvedCount(line) / 9) * 100;
+    return `<nav class="thread" aria-label="進度" style="--p:${pct}%"><div class="thread-line"></div>${nodes.join('')}</nav>`;
   }
 
-  function pointCard(line, step) {
+  function pointView(line, step) {
     const c = content(line, step);
-    if (!c) return '<article class="card"><p>這一站還沒解鎖。</p></article>';
+    if (!c) return '<p class="empty">這一站還沒解鎖。</p>';
     const solved = isSolved(line, step);
-    const regionName = G.lines[line].regions[c.region];
-    const title = c.hideTitle && !solved ? '？？？' : c.title;
-    return `<article class="card point">
-      <div class="kicker"><span class="tag">${esc(G.lines[line].full)}</span>${esc(regionName)} · 第 ${step} / 9 站</div>
-      <h2 class="point-title">${esc(title)}</h2>
-      ${c.story ? `<section class="story prose">${md(c.story)}</section>` : ''}
-      ${c.puzzle ? `<section class="paper puzzle"><div class="paper-label">謎題</div><div class="prose">${md(c.puzzle)}</div></section>` : ''}
-      ${solved ? solvedPanel(line, step) : `${hintsBlock(c.id, c.hints)}
-        <form class="answer" data-form="point" data-line="${line}" data-step="${step}" autocomplete="off">
+    return `<article class="point" data-rk="p:${c.id}">
+      <header class="point-head rv">
+        <div class="where"><span>${esc(G.lines[line].regions[c.region])}</span><span class="stepno">第 ${step} 站</span></div>
+        <h2 class="point-title">${esc(c.title)}</h2>
+      </header>
+      ${c.story ? `<section class="prose story">${md(c.story)}</section>` : ''}
+      ${c.puzzle ? `<section class="doc rv-group"><div class="doc-tab rv">謎題</div><div class="prose">${md(c.puzzle)}</div></section>` : ''}
+      ${solved ? '' : `${hintsBlock(c.id, c.hints)}
+        <form class="answer rv ui" data-form="point" data-line="${line}" data-step="${step}" autocomplete="off">
           <label class="sr" for="ans">答案</label>
           <input id="ans" name="ans" placeholder="輸入答案" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send">
           <button class="btn primary" type="submit">送出</button>
         </form>
         <p class="feedback" id="fb" aria-live="polite"></p>`}
-    </article>`;
+    </article>
+    ${solved ? solvedView(line, step) : ''}`;
   }
 
-  function solvedPanel(line, step) {
+  function solvedView(line, step) {
     const b = box(idOf(line, step));
     const next = b.next;
     const text = b.success || (next ? `下一站：**${next.title}**` : '');
     const total = b.courses.reduce((t, c) => t + c.c, 0);
-    return `<section class="solved">
-      <div class="stamp" aria-hidden="true">通過</div>
-      <div class="sys"><div class="sys-line">【叮！解謎成功。】</div><div class="sys-line">【學分簿已更新：+${total} 學分】</div></div>
+    return `<section class="solved" data-rk="s:${idOf(line, step)}">
+      <div class="stamp rv" aria-hidden="true">通過</div>
+      <div class="sys"><div class="sys-line rv type">【記憶碎片回收：${step} / 9】</div><div class="sys-line rv type">【學分簿已更新：+${total} 學分】</div></div>
       <div class="prose">${md(text)}</div>
-      <details class="reward">
-        <summary>這一站拿到的課（${b.courses.length} 門，${total} 學分）</summary>
-        <ul>${b.courses.map((c) => `<li><span class="sem">${esc(G.sems[c.s])}</span><span class="cn">${esc(c.n)}</span><span class="cc">${c.c}</span></li>`).join('')}</ul>
+      <details class="reward rv ui">
+        <summary>這一站拿回的課（${b.courses.length} 門，${total} 學分）</summary>
+        <ul>${b.courses.map((c) => `<li><span class="sem">${esc(G.sems[c.s])}</span><span class="cn">${esc(c.n)}</span><span class="cc">${c.c} 學分</span></li>`).join('')}</ul>
       </details>
-      <div class="actions split">
+      <div class="actions split rv ui">
         <button class="btn ghost" data-act="book">看學分簿</button>
-        <button class="btn primary" data-act="goto" data-step="${step + 1}">${step === 9 ? '前往總圖' : '前往下一站'} →</button>
+        <button class="btn primary" data-act="goto" data-step="${step + 1}">${step === 9 ? '前往總圖' : '前往下一站'}</button>
       </div>
     </section>`;
   }
@@ -391,37 +550,35 @@
     if (!hints || !hints.length) return '';
     const shown = Math.min(S.hints[id] || 0, hints.length);
     const left = hints.length - shown;
-    return `<div class="hints">
+    return `<div class="hints rv ui">
       ${hints.slice(0, shown).map((h, i) => `<div class="hint"><span>提示 ${i + 1}</span>${inline(h)}</div>`).join('')}
-      ${left ? `<button class="btn tiny ghost" data-act="hint" data-id="${esc(id)}">需要提示嗎？（還有 ${left} 個）</button>` : ''}
+      ${left ? `<button class="link-btn" data-act="hint" data-id="${esc(id)}">需要提示嗎？還有 ${left} 個</button>` : ''}
     </div>`;
   }
 
   /* ---------- 總圖 ---------- */
-  function libraryCard(line) {
+  function libraryView(line) {
     const lib = library(line);
-    const other = line === 'pho' ? 'hun' : 'pho';
     const both = arrived('pho') && arrived('hun');
-    const status = LINES.map((l) => `<li class="${arrived(l) ? 'ok' : ''}" style="--c:var(--${l})"><b>${esc(G.lines[l].full)}</b>${arrived(l) ? '已抵達總圖' : `還在第 ${frontier(l)} / 9 站`}</li>`).join('');
-    let overlap = '';
+    const status = LINES.map((l) => `<li class="${arrived(l) ? 'ok' : ''}" style="--c:var(--${l})"><b>${esc(G.lines[l].name)}</b><span>${arrived(l) ? '已抵達總圖' : `還在第 ${frontier(l)} 站`}</span></li>`).join('');
+    let middle;
     if (both && !S.merged) {
-      overlap = S.overlapOpen
-        ? `<section class="paper puzzle overlap"><div class="paper-label">${esc(lib.overlapTitle)}</div><div class="prose">${md(lib.overlapStory)}</div>
-            <form class="answer" data-form="overlap" autocomplete="off"><input name="ans" placeholder="輸入答案" autocapitalize="characters" spellcheck="false" enterkeyhint="send"><button class="btn primary" type="submit">送出</button></form>
+      middle = S.overlapOpen
+        ? `<section class="doc overlap" data-rk="ov"><div class="doc-tab rv">${esc(lib.overlapTitle)}</div><div class="prose">${md(lib.overlapStory)}</div>
+            <form class="answer rv ui" data-form="overlap" autocomplete="off"><input name="ans" placeholder="輸入答案" autocapitalize="characters" spellcheck="false" enterkeyhint="send"><button class="btn primary" type="submit">送出</button></form>
             <p class="feedback" id="fb-overlap" aria-live="polite"></p></section>`
-        : `<button class="btn block outline" data-act="open-overlap">${esc(lib.overlapTitle)}</button>`;
+        : `<button class="btn block outline rv ui" data-act="open-overlap">${esc(lib.overlapTitle)}</button>`;
     } else if (S.merged) {
-      overlap = `<section class="merged">${md(box('overlap').merged)}<button class="btn block outline" data-act="book" data-tab="overlay">打開疊合的學分簿</button></section>`;
+      middle = `<section class="merged" data-rk="merged"><div class="prose">${md(box('overlap').merged)}</div><button class="btn block outline rv ui" data-act="book" data-tab="overlay">打開疊合的學分簿</button></section>`;
     } else {
-      overlap = `<p class="waiting">等另一半的你（${esc(G.lines[other].full)}）也抵達總圖，才能一起找出真正的答案。</p>`;
+      middle = `<p class="waiting rv">另一半的你（${esc(G.lines[otherLine(line)].full)}）還沒抵達。等兩個人都到了總圖，才能一起找出真正的答案。</p>`;
     }
-    return `<article class="card library">
-      <div class="kicker"><span class="tag">${esc(G.lines[line].full)}</span>終點</div>
-      <h2 class="point-title">總圖</h2>
+    return `<article class="library" data-rk="lib:${line}">
+      <header class="point-head rv"><div class="where"><span>終點</span></div><h2 class="point-title big">${split('總圖', S.merged ? 'joined' : '')}</h2></header>
       <div class="prose">${md(lib.arrive)}</div>
-      <ul class="status">${status}</ul>
-      ${overlap}
-      <section class="final">
+      <ul class="status rv">${status}</ul>
+      ${middle}
+      <section class="final rv ui">
         <h3>最終答案</h3>
         <p class="warn">答案正確送出後就無法反悔。${S.merged ? '' : '建議等另一條路線的朋友也抵達總圖。'}</p>
         <form class="answer final-form" data-form="final" autocomplete="off">
@@ -442,8 +599,10 @@
     const credits = full ? creditsOf('pho') + creditsOf('hun') : creditsOf(S.ending.line);
     const hintsUsed = Object.values(S.hints).reduce((a, b) => a + b, 0);
     const d = new Date(S.ending.at);
-    return `<main class="ending ${full ? 'full' : 'single'}">
-      <div class="cert">
+    return `<main class="ending ${full ? 'full' : 'single'}" data-rk="end">
+      <h1 class="ending-title rv">${split(full ? fin.fullTitle : fin.singleTitle, full ? 'converge' : 'apart')}</h1>
+      <div class="prose">${md(full ? fin.full : fin.single)}</div>
+      <div class="cert rv">
         <div class="cert-inner">
           <div class="cert-school">國立臺灣大學</div>
           <div class="cert-title">畢業證書</div>
@@ -452,14 +611,12 @@
           ${full ? '' : '<div class="cert-torn" aria-hidden="true"></div>'}
         </div>
       </div>
-      <h1>${esc(full ? fin.fullTitle : fin.singleTitle)}</h1>
-      <div class="prose">${md(full ? fin.full : fin.single)}</div>
-      <dl class="stats">
+      <dl class="stats rv">
         <div><dt>用時</dt><dd>${mins} 分鐘</dd></div>
         <div><dt>學分</dt><dd>${credits}</dd></div>
         <div><dt>提示</dt><dd>${hintsUsed} 次</dd></div>
       </dl>
-      <div class="actions"><button class="btn ghost" data-act="book">翻翻學分簿</button></div>
+      <div class="actions rv ui"><button class="btn ghost" data-act="book">翻翻學分簿</button></div>
     </main>`;
   }
 
@@ -467,21 +624,21 @@
   function renderSheet() {
     let sheet = document.getElementById('sheet');
     if (!ui.sheet || !S) { if (sheet) sheet.remove(); document.body.classList.remove('locked'); return; }
+    const fresh = !sheet;
     if (!sheet) { sheet = document.createElement('div'); sheet.id = 'sheet'; document.body.appendChild(sheet); }
     document.body.classList.add('locked');
     const tabs = [...LINES];
     if (S.merged) tabs.push('overlay');
     if (!tabs.includes(ui.bookTab)) ui.bookTab = S.active;
     const tab = ui.bookTab;
-    const body = tab === 'overlay' ? overlayView() : timetableView(tab);
+    sheet.className = fresh ? 'opening' : '';
     sheet.innerHTML = `<div class="sheet-backdrop" data-act="close-book"></div>
       <section class="sheet-panel" role="dialog" aria-modal="true" aria-label="學分簿">
         <header class="sheet-head"><h2>學分簿</h2><button class="x" data-act="close-book" aria-label="關閉">×</button></header>
-        <div class="seg book-tabs">${tabs.map((t) => `<button class="${t === tab ? 'on' : ''}" data-act="book-tab" data-tab="${t}" style="--c:var(--${t === 'overlay' ? 'ink' : t})">${t === 'overlay' ? '疊合' : esc(G.lines[t].full)}</button>`).join('')}</div>
-        ${body}
+        <div class="tabs">${tabs.map((t) => `<button class="${t === tab ? 'on' : ''}" data-act="book-tab" data-tab="${t}" style="--c:var(--${t === 'overlay' ? 'moon' : t})">${t === 'overlay' ? '疊合' : esc(G.lines[t].full)}</button>`).join('')}</div>
+        ${tab === 'overlay' ? overlayView() : timetableView(tab)}
       </section>`;
     sheet.querySelectorAll('[data-act]').forEach(bindAct);
-    if (tab === 'overlay' && !ui.overlayPlayed) { ui.overlayPlayed = true; }
   }
 
   function timetableView(line) {
@@ -489,22 +646,22 @@
     const perSem = G.sems.map((_, s) => courses.filter((c) => c.s === s));
     const sem = ui.bookSem;
     const list = perSem[sem];
-    const P = G.periods.length;
     let cells = '';
-    for (let p = 0; p < P; p++) {
+    for (let p = 0; p < G.periods.length; p++) {
       cells += `<div class="tt-p" style="grid-row:${p + 2}">${esc(G.periods[p])}</div>`;
       for (let d = 0; d < 5; d++) cells += `<div class="tt-bg" style="grid-row:${p + 2};grid-column:${d + 2}"></div>`;
     }
+    let k = 0;
     const blocks = list.flatMap((c) => c.slots.map(([d, a, b]) =>
-      `<div class="tt-c" style="grid-row:${a + 2}/${b + 3};grid-column:${d + 2}"><span>${esc(c.n)}</span></div>`)).join('');
-    return `<div class="book-summary" style="--c:var(--${line})"><b>${creditsOf(line)}</b> 學分 · ${courses.length} 門課 <span>（${solvedCount(line)} / 9 站）</span></div>
-      <div class="sem-chips">${G.sems.map((s, i) => `<button class="${i === sem ? 'on' : ''}" data-act="sem" data-sem="${i}">${esc(s)}<small>${perSem[i].reduce((t, c) => t + c.c, 0) || '–'}</small></button>`).join('')}</div>
+      `<div class="tt-c" style="grid-row:${a + 2}/${b + 3};grid-column:${d + 2};--k:${k++}"><span>${esc(c.n)}</span></div>`)).join('');
+    return `<div class="book-summary" style="--c:var(--${line})"><b>${creditsOf(line)}</b> 學分，${courses.length} 門課<span>已走過 ${solvedCount(line)} / 9 站</span></div>
+      <div class="sem-chips">${G.sems.map((s, i) => `<button class="${i === sem ? 'on' : ''}" data-act="sem" data-sem="${i}">${esc(s)}<small>${perSem[i].reduce((t, c) => t + c.c, 0) || '－'}</small></button>`).join('')}</div>
       <div class="tt" style="--c:var(--${line})">
         <div class="tt-h" style="grid-column:1"></div>
         ${'一二三四五'.split('').map((d, i) => `<div class="tt-h" style="grid-column:${i + 2}">${d}</div>`).join('')}
         ${cells}${blocks}
       </div>
-      ${list.length ? '' : '<p class="empty">這學期還沒有任何學分。</p>'}`;
+      ${list.length ? '' : '<p class="empty">這學期還沒有拿回任何學分。</p>'}`;
   }
 
   function overlayView() {
@@ -524,13 +681,13 @@
       }
       return `<figure class="ov"><div class="ov-grid" style="--s:${s}">${cells}</div><figcaption>${esc(name)}</figcaption></figure>`;
     }).join('');
-    return `<p class="ov-note">兩本學分簿疊在一起：<span class="key a"></span>只有魄　<span class="key b"></span>只有魂　<span class="key both"></span>兩邊都有</p>
+    return `<p class="ov-note">兩本學分簿疊在一起。<span><i class="key a"></i>只有魄</span><span><i class="key b"></i>只有魂</span><span><i class="key both"></i>兩邊都有</span></p>
       <div class="ov-wrap">${grids}</div>`;
   }
 
   /* ================================================================ actions */
   function bindAct(el) {
-    el.addEventListener('click', (e) => { e.preventDefault(); act(el.dataset.act, el.dataset); });
+    el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); act(el.dataset.act, el.dataset); });
   }
   function bindForm(form) {
     form.addEventListener('submit', (e) => {
@@ -538,12 +695,13 @@
       const v = form.elements.ans.value;
       if (!normalize(v)) return;
       if (form.dataset.form === 'point') submitPoint(form.dataset.line, +form.dataset.step, v, form);
-      else if (form.dataset.form === 'overlap') submitOverlap(v, form);
-      else if (form.dataset.form === 'final') submitFinal(v, form);
+      else if (form.dataset.form === 'overlap') submitOverlap(v);
+      else if (form.dataset.form === 'final') submitFinal(v);
     });
   }
 
   function act(name, ds = {}) {
+    let top = true;
     switch (name) {
       case 'new':
         if (S && !confirm('要放棄目前的進度，重新開始嗎？')) return;
@@ -552,20 +710,21 @@
       case 'to-first': S.stage = 'first'; break;
       case 'to-choose': S.stage = 'choose'; break;
       case 'choose': S.active = ds.line; S.stage = 'play'; break;
-      case 'switch': S.active = ds.line; break;
+      case 'switch': if (S.active === ds.line) return; S.active = ds.line; break;
       case 'goto': S.pos[S.active] = Math.min(+ds.step, frontier(S.active)); break;
-      case 'hint': S.hints[ds.id] = (S.hints[ds.id] || 0) + 1; break;
+      case 'hint': S.hints[ds.id] = (S.hints[ds.id] || 0) + 1; top = false; break;
       case 'slip-submit': return submitSlip();
-      case 'open-overlap': S.overlapOpen = true; break;
-      case 'book': ui.sheet = 'book'; ui.bookTab = ds.tab || (S.ending && S.merged ? 'overlay' : S.active); break;
+      case 'open-overlap': S.overlapOpen = true; top = false; break;
+      case 'book': ui.sheet = 'book'; ui.bookTab = ds.tab || (S.ending && S.merged ? 'overlay' : S.active); renderSheet(); return;
       case 'book-tab': ui.bookTab = ds.tab; renderSheet(); return;
       case 'sem': ui.bookSem = +ds.sem; renderSheet(); return;
       case 'close-book': ui.sheet = null; renderSheet(); return;
       default: return;
     }
     save();
+    const y = window.scrollY;
     render();
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: top ? 0 : y });
   }
 
   function feedback(id, msg, cls) {
@@ -573,17 +732,22 @@
     if (!el) return;
     el.className = 'feedback ' + (cls || '');
     el.innerHTML = msg;
-    if (cls === 'bad') { el.closest('section, article')?.classList.remove('shake'); void el.offsetWidth; el.closest('section, article')?.classList.add('shake'); }
+    if (cls === 'bad') {
+      const box_ = el.previousElementSibling || el;
+      box_.classList.remove('shake'); void box_.offsetWidth; box_.classList.add('shake');
+    }
   }
-  const WRONG = ['答案不對，再試試看！', '好像不太對，再想想看。', '【教務系統：查無此答案，請再試一次。】', '差一點點？再試一次吧。'];
+  const WRONG = ['答案不對，再試試看。', '好像不太對，再想想看。', '【教務系統：查無此答案，請再試一次。】', '差一點點？再試一次吧。'];
   const wrong = () => WRONG[Math.floor(Math.random() * WRONG.length)];
 
   function submitSlip() {
-    const letters = [...$app.querySelectorAll('.slip input')].map((i) => i.value).join('');
-    if (letters.length < $app.querySelectorAll('.slip input').length) return feedback('fb', '還有空格沒填完喔。', 'bad');
+    const inputs = $app.querySelectorAll('.slip input');
+    const letters = [...inputs].map((i) => i.value).join('');
+    if (letters.length < inputs.length) return feedback('fb', '還有空格沒填完。', 'bad');
     const key = tryUnlock(G.first.ans, letters);
     if (!key) return feedback('fb', wrong(), 'bad');
-    S.keys.first = key; resetCache(); S.stage = 'gate'; save(); render(); window.scrollTo({ top: 0 });
+    S.keys.first = key; resetCache(); S.stage = 'gate'; save();
+    flash(); render(); window.scrollTo({ top: 0 });
   }
 
   function submitPoint(line, step, value, form) {
@@ -596,19 +760,25 @@
       form.elements.ans.select();
       return feedback('fb', wrong(), 'bad');
     }
-    S.keys[c.id] = key; resetCache(); save(); render();
-    document.querySelector('.solved')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    form.elements.ans.blur();
+    S.keys[c.id] = key; resetCache(); save();
+    flash();
+    render();
+    const s = document.querySelector('.solved');
+    if (s) window.scrollTo({ top: s.getBoundingClientRect().top + window.scrollY - 70, behavior: REDUCED ? 'auto' : 'smooth' });
   }
 
   function submitOverlap(value) {
     const key = tryUnlock(library(S.active).overlapAns, value);
     if (!key) return feedback('fb-overlap', wrong(), 'bad');
-    S.keys.overlap = key; S.merged = true; resetCache(); save(); render();
-    document.querySelector('.merged')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    S.keys.overlap = key; S.merged = true; resetCache(); save();
+    flash(); render();
+    const m = document.querySelector('.merged');
+    if (m) window.scrollTo({ top: m.getBoundingClientRect().top + window.scrollY - 80, behavior: REDUCED ? 'auto' : 'smooth' });
   }
 
   function submitFinal(value) {
-    const other = S.active === 'pho' ? 'hun' : 'pho';
+    const other = otherLine(S.active);
     const extra = S.merged ? '' : arrived(other)
       ? '<p class="warn">你們還沒有讓魂魄合一。</p>'
       : `<p class="warn">${esc(G.lines[other].full)}還沒抵達總圖。</p>`;
@@ -621,7 +791,7 @@
       if (!key) return feedback('fb-final', wrong(), 'bad');
       S.keys.final = key;
       S.ending = { type: S.merged ? 'full' : 'single', line: S.active, at: Date.now() };
-      resetCache(); save(); ui.sheet = null; render(); window.scrollTo({ top: 0 });
+      resetCache(); save(); ui.sheet = null; flash(); render(); window.scrollTo({ top: 0 });
     });
   }
 
@@ -632,17 +802,88 @@
     $modal.querySelector('.modal-backdrop').addEventListener('click', () => close('cancel'));
     $modal.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => close(b.dataset.m)));
     const first = $modal.querySelector('input, [data-m="ok"]');
-    first && first.focus();
+    if (first) first.focus();
     return $modal;
   }
 
-  // 點圖片放大
   document.addEventListener('click', (e) => {
+    if (job) return;
     const img = e.target.closest('figure.img:not(.is-missing) img');
     if (!img) return;
     modal(`<div class="lightbox"><img src="${esc(img.getAttribute('src'))}" alt=""><button class="btn ghost block" data-m="cancel">關閉</button></div>`);
     $modal.querySelector('.modal').classList.add('wide');
   });
+
+  /* ================================================================ 背景：飄浮的記憶碎片 */
+  const bg = (() => {
+    const cv = document.getElementById('bg');
+    const api = { setTone() {} };
+    if (!cv || !cv.getContext) return api;
+    const ctx = cv.getContext('2d');
+    const TONES = { pho: [[242, 165, 74]], hun: [[143, 230, 242]], '': [[242, 165, 74], [143, 230, 242]] };
+    let tone = '';
+    let motes = [];
+    let w = 0, h = 0, dpr = 1, raf = 0;
+    const sprites = {};
+    function sprite(rgb) {
+      const k = rgb.join(',');
+      if (sprites[k]) return sprites[k];
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, `rgba(${k},1)`); gr.addColorStop(0.18, `rgba(${k},0.55)`); gr.addColorStop(1, `rgba(${k},0)`);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      return (sprites[k] = c);
+    }
+    function spawn(y) {
+      const pal = TONES[tone] || TONES[''];
+      return {
+        x: Math.random() * w, y: y === undefined ? Math.random() * h : y,
+        r: 3 + Math.random() * 9, vy: -(0.08 + Math.random() * 0.32), ph: Math.random() * Math.PI * 2,
+        sw: 0.2 + Math.random() * 0.6, a: 0.25 + Math.random() * 0.6, rgb: pal[Math.floor(Math.random() * pal.length)],
+      };
+    }
+    function resize() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = window.innerWidth; h = window.innerHeight;
+      cv.width = w * dpr; cv.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.max(24, Math.min(70, Math.round((w * h) / 12000)));
+      while (motes.length < n) motes.push(spawn());
+      motes.length = n;
+    }
+    function frame(t) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const m of motes) {
+        m.y += m.vy;
+        m.x += Math.sin(t / 2400 + m.ph) * m.sw * 0.3;
+        if (m.y < -20) Object.assign(m, spawn(h + 20));
+        const tw = 0.55 + 0.45 * Math.sin(t / 900 + m.ph * 3);
+        ctx.globalAlpha = m.a * tw;
+        const s = m.r * 2;
+        ctx.drawImage(sprite(m.rgb), m.x - s, m.y - s, s * 2, s * 2);
+      }
+      ctx.globalAlpha = 1;
+      raf = requestAnimationFrame(frame);
+    }
+    api.setTone = (tn) => {
+      tn = tn || '';
+      if (tn === tone) return;
+      tone = tn;
+      const pal = TONES[tone];
+      motes.forEach((m) => { m.rgb = pal[Math.floor(Math.random() * pal.length)]; });
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    if (REDUCED) { frame(0); cancelAnimationFrame(raf); return api; }
+    raf = requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) cancelAnimationFrame(raf); else raf = requestAnimationFrame(frame);
+    });
+    return api;
+  })();
 
   /* ================================================================ 後台
    * 網址加上 ?admin，輸入後台密碼後可以跳關、重置。只影響這支手機。 */
@@ -651,7 +892,7 @@
     if (!ADMIN) { if (fab) fab.remove(); return; }
     if (!fab) {
       fab = document.createElement('button');
-      fab.id = 'admin-fab'; fab.textContent = '後台'; fab.setAttribute('aria-label', '開啟後台');
+      fab.id = 'admin-fab'; fab.textContent = '後台';
       fab.addEventListener('click', adminPanel);
       document.body.appendChild(fab);
     }
@@ -664,11 +905,11 @@
     m.querySelector('#admin-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const key = tryUnlock(G.admin, 'ADMIN' + e.target.elements.pw.value);
-      if (!key) { document.getElementById('fb-admin').textContent = '密碼不對'; return; }
+      if (!key) { document.getElementById('fb-admin').textContent = '密碼不對。'; return; }
       ADMIN = openBox(G.boxes.admin, key);
       try { sessionStorage.setItem(ADMIN_STORE, JSON.stringify(ADMIN)); } catch (err) { /* ignore */ }
       $modal.innerHTML = '';
-      render();
+      renderAdminFab();
       adminPanel();
     });
   }
@@ -685,6 +926,7 @@
         <button class="btn tiny ghost" data-adm="both-lib">兩條線都到總圖</button>
         <button class="btn tiny ghost" data-adm="merge">直接魂魄合一</button>
         <button class="btn tiny ghost" data-adm="clear-ending">清除結局</button>
+        <button class="btn tiny ghost" data-adm="replay">重播所有動畫</button>
         <button class="btn tiny ghost" data-adm="reset">重置遊戲</button>
         <button class="btn tiny ghost" data-adm="logout">登出後台</button>
       </div>
@@ -713,8 +955,13 @@
     afterAdmin();
   }
   function adminDo(what) {
-    if (what === 'logout') { ADMIN = null; try { sessionStorage.removeItem(ADMIN_STORE); } catch (e) { /* ignore */ } $modal.innerHTML = ''; render(); return; }
-    if (what === 'reset') { if (!confirm('確定要清除這支手機上的所有進度？')) return; S = null; try { localStorage.removeItem(STORE); } catch (e) { /* ignore */ } resetCache(); ui.screen = 'title'; ui.sheet = null; $modal.innerHTML = ''; render(); return; }
+    if (what === 'logout') { ADMIN = null; try { sessionStorage.removeItem(ADMIN_STORE); } catch (e) { /* ignore */ } $modal.innerHTML = ''; renderAdminFab(); return; }
+    if (what === 'reset') {
+      if (!confirm('確定要清除這支手機上的所有進度？')) return;
+      S = null; try { localStorage.removeItem(STORE); } catch (e) { /* ignore */ }
+      resetCache(); ui.screen = 'title'; ui.sheet = null; $modal.innerHTML = ''; render(); return;
+    }
+    if (what === 'replay') { if (S) { S.seen = {}; save(); } $modal.innerHTML = ''; render(); return; }
     ensureState();
     if (what === 'both-lib' || what === 'merge') {
       LINES.forEach((l) => { G.order[l].forEach((id) => { S.keys[id] = ADMIN[id]; }); S.pos[l] = 10; });
