@@ -177,8 +177,8 @@ figure.img.is-missing .missing {
 
 .slip-card { margin-top: 30px; }
 .slip {
-  display: flex; flex-wrap: wrap; gap: 14px 12px;
-  padding: 24px 16px 22px;
+  display: flex; flex-wrap: wrap; gap: 14px 10px;
+  padding: 22px 14px 20px;
   background: #e2cfa2;
   background-image: radial-gradient(120% 90% at 20% 10%, rgba(255, 248, 225, 0.55), transparent 60%), linear-gradient(transparent 0 93%, rgba(110, 80, 30, 0.08) 93%);
   background-size: auto, 100% 30px;
@@ -188,15 +188,36 @@ figure.img.is-missing .missing {
   color: #2b2116;
 }
 .word { display: inline-flex; gap: 3px; }
-.cell { width: 31px; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 2px; }
-.cell.fixed { justify-content: center; background: #b8432c; color: #fff4e6; font: 700 20px var(--sans); }
-.cell.num { background: rgba(255, 250, 235, 0.6); box-shadow: 0 0 0 1px rgba(110, 80, 30, 0.35) inset; padding-top: 3px; }
-.cell .n { font: 700 12px/1 var(--sans); color: #6b5638; }
-.cell input {
-  width: 100%; height: 32px; border: 0; border-top: 1px dashed rgba(110, 80, 30, 0.4); background: transparent;
-  text-align: center; font: 800 19px var(--sans); text-transform: uppercase; color: #2b2116; padding: 0; border-radius: 0;
+.cell { min-width: 26px; height: 38px; padding: 0 3px; display: flex; align-items: center; justify-content: center; border-radius: 2px; }
+.cell.num { box-shadow: 0 0 0 1px rgba(110, 80, 30, 0.35) inset; background: rgba(255, 250, 235, 0.55); font: 700 17px var(--sans); color: #2b2116; font-variant-numeric: tabular-nums; }
+.cell.fixed { min-width: 18px; background: #b8432c; color: #fff4e6; font: 700 18px var(--sans); }
+
+/* 答案列：標點先填好，只要打字母 */
+.mask {
+  position: relative; display: block; margin-top: 26px; padding: 14px 14px 12px;
+  border: 1px solid var(--rim-2); border-radius: 4px; background: rgba(11, 16, 32, 0.6);
+  cursor: text; transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
-.cell input:focus { outline: none; background: rgba(255, 255, 255, 0.85); box-shadow: inset 0 -3px 0 #2b2116; }
+.mask.focus { border-color: var(--moon); box-shadow: 0 0 0 3px rgba(235, 229, 214, 0.08); }
+.mask.done { border-color: var(--hun); }
+.mask-label { display: block; font-size: 13px; color: var(--dim); margin-bottom: 8px; }
+.mask-line { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.m-word { display: inline-flex; align-items: flex-end; gap: 3px; }
+.m-slot {
+  width: 20px; height: 32px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px;
+  border-bottom: 2px solid var(--faint); font: 700 20px/1 var(--serif); color: var(--moon);
+  transition: border-color 0.2s ease;
+}
+.m-slot.filled { border-bottom-color: var(--moon); }
+.mask.focus .m-slot.cur { border-bottom-color: var(--pho); animation: slot 1s steps(1) infinite; }
+@keyframes slot { 50% { border-bottom-color: transparent; } }
+.m-fixed { height: 32px; display: flex; align-items: flex-end; padding-bottom: 4px; color: #ff8a73; font: 700 20px/1 var(--sans); }
+.mask-input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
+  opacity: 0; font-size: 16px; color: transparent; caret-color: transparent; background: transparent; cursor: text;
+}
+.mask-tip { display: block; margin-top: 10px; font-size: 13px; color: var(--faint); }
+.mask.started .mask-tip { visibility: hidden; }
 .doc-note { margin-top: 26px; }
 .slip-card .btn.primary { margin-top: 18px; }
 

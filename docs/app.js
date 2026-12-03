@@ -416,9 +416,15 @@
       const f = G.first;
       return chapter('first', '序章', f.title, md(f.intro) + `
         <div class="slip-card">
-          <div class="slip rv" aria-label="泛黃的紙條">${slipCells(f.cells)}</div>
+          <div class="slip rv" role="img" aria-label="泛黃的紙條，上面寫著一串數字">${slipCells(f.cells)}</div>
           <div class="doc-note">${md(f.puzzle)}</div>
           ${hintsBlock('first', f.hints)}
+          <label class="mask rv ui" for="mask-in">
+            <span class="mask-label">你解出來的字</span>
+            <span class="mask-line" aria-hidden="true">${maskCells(f.cells)}</span>
+            <input id="mask-in" class="mask-input" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="輸入解出來的英文字母，標點和數字已經填好">
+            <span class="mask-tip">點這裡開始打字，只要打英文字母</span>
+          </label>
           <button class="btn primary block rv ui" data-act="slip-submit">確認</button>
           <p class="feedback" id="fb" aria-live="polite"></p>
         </div>`, '');
@@ -446,32 +452,49 @@
     </main>`;
   }
 
+  /** 紙條：只用來看。英文字母寫成數字，紅色的是本來就有的數字和標點。 */
   function slipCells(cells) {
     const words = [[]];
     cells.forEach((c) => (c.gap ? words.push([]) : words[words.length - 1].push(c)));
-    let k = 0;
-    return words.filter((w) => w.length).map((w) => `<span class="word">${w.map((c) => {
-      if (c.fixed) return `<span class="cell fixed">${esc(c.fixed)}</span>`;
-      const i = k++;
-      return `<label class="cell num"><span class="n">${c.n}</span><input data-i="${i}" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="第 ${i + 1} 格，數字 ${c.n}"></label>`;
-    }).join('')}</span>`).join('');
+    return words.filter((w) => w.length).map((w) => `<span class="word">${w.map((c) =>
+      c.fixed ? `<span class="cell fixed">${esc(c.fixed)}</span>` : `<span class="cell num">${c.n}</span>`).join('')}</span>`).join('');
   }
 
+  /** 答案列：和紙條同樣的排列，標點與數字先填好，空格等玩家打字母。 */
+  function maskCells(cells) {
+    const words = [[]];
+    cells.forEach((c) => (c.gap ? words.push([]) : words[words.length - 1].push(c)));
+    let k = 0;
+    return words.filter((w) => w.length).map((w) => `<span class="m-word">${w.map((c) =>
+      c.fixed ? `<span class="m-fixed">${esc(c.fixed)}</span>` : `<span class="m-slot" data-k="${k++}"></span>`).join('')}</span>`).join('');
+  }
+  const slotCount = () => G.first.cells.filter((c) => c.n).length;
+
   function bindSlip() {
-    const inputs = [...$app.querySelectorAll('.slip input')];
-    inputs.forEach((inp, i) => {
-      inp.addEventListener('focus', () => inp.select());
-      inp.addEventListener('input', () => {
-        const v = normalize(inp.value).replace(/[^A-Z]/g, '').slice(-1);
-        inp.value = v;
-        if (v && inputs[i + 1]) inputs[i + 1].focus();
-        if (v && i === inputs.length - 1) inp.blur();
+    const input = document.getElementById('mask-in');
+    if (!input) return;
+    const mask = input.closest('.mask');
+    const slots = [...mask.querySelectorAll('.m-slot')];
+    const paint = () => {
+      const v = normalize(input.value).replace(/[^A-Z]/g, '').slice(0, slots.length);
+      if (input.value !== v) input.value = v;
+      slots.forEach((el, i) => {
+        el.textContent = v[i] || '';
+        el.classList.toggle('filled', i < v.length);
+        el.classList.toggle('cur', i === v.length);
       });
-      inp.addEventListener('keydown', (e) => {
-        if (e.key === 'Backspace' && !inp.value && inputs[i - 1]) { inputs[i - 1].focus(); inputs[i - 1].value = ''; e.preventDefault(); }
-        if (e.key === 'Enter') { e.preventDefault(); act('slip-submit'); }
-      });
+      mask.classList.toggle('done', v.length === slots.length);
+      mask.classList.toggle('started', v.length > 0);
+    };
+    input.addEventListener('input', paint);
+    input.addEventListener('focus', () => { mask.classList.add('focus'); const n = input.value.length; input.setSelectionRange(n, n); });
+    input.addEventListener('blur', () => mask.classList.remove('focus'));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); act('slip-submit'); }
+      // 游標永遠在最後面，避免在看不見的輸入框中間插字
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) e.preventDefault();
     });
+    paint();
   }
 
   /* ---------- 遊戲主畫面 ---------- */
@@ -786,9 +809,10 @@
   const wrong = () => WRONG[Math.floor(Math.random() * WRONG.length)];
 
   function submitSlip() {
-    const inputs = $app.querySelectorAll('.slip input');
-    const letters = [...inputs].map((i) => i.value).join('');
-    if (letters.length < inputs.length) return feedback('fb', '還有空格沒填完。', 'bad');
+    const input = document.getElementById('mask-in');
+    const letters = normalize(input ? input.value : '').replace(/[^A-Z]/g, '');
+    const left = slotCount() - letters.length;
+    if (left > 0) return feedback('fb', `還有 ${left} 個字母沒填。`, 'bad');
     const key = tryUnlock(G.first.ans, letters);
     if (!key) return feedback('fb', wrong(), 'bad');
     S.keys.first = key; resetCache(); S.stage = 'gate'; save();

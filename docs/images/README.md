@@ -3,7 +3,7 @@
 把圖片照下面的檔名放進這個資料夾，網站就會自動顯示；還沒放的會顯示「圖片待補」。
 `.heic`、`.tif` 瀏覽器打不開，請先轉成 `.jpg`。手機上用，建議寬度 1200px 以內、單張 500KB 以下。
 
-目前已從 Notion 匯出並放好 41 張（HEIC/TIF 已轉 JPG、已縮圖、已去除 GPS 等拍攝資訊），只剩標「需補」的 2 張。
+目前已從 Notion 匯出並放好 45 張（HEIC/TIF 已轉 JPG、已縮圖、已去除 GPS 等拍攝資訊），只剩標「需補」的 1 張。
 另外兩張有處理過：`pho-2-3-stele.jpg` 原圖寫了答案，已把藍色字跡修掉（還有淡淡痕跡，建議重拍一張乾淨的）；`pho-3-2-tree1.jpg` 依 Notion 說明遮住了「講」。
 
 「來源」是 Notion 上的頁面與原始檔名。標「需補」的是 Notion 上沒有、但玩家在手機上解題需要的照片。
@@ -30,6 +30,8 @@
 | pho-3-1-b.jpg | 辛亥路後門 第一點：IMG_7430.jpeg |
 | pho-3-1-c.png | 辛亥路後門 第一點：image.png |
 | pho-3-2-tree1.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7395.jpeg |
+| pho-3-2-wall-1.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7392.jpeg（傑出校友牆，第一到第九屆） |
+| pho-3-2-wall-2.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7438.jpeg（傑出校友牆，第十到第十七屆） |
 | pho-3-2-tree2.png | 辛亥路後門 第二點 第二棵樹：image.png（真值表） |
 | pho-3-2-tree3.png | 辛亥路後門 第二點 第三棵樹：image.png（MST） |
 | pho-3-2-tree4.png | 辛亥路後門 第二點 第四棵樹：image.png |
@@ -54,7 +56,7 @@
 | hun-2-3-a.jpg | 管院＋二活 第三點：S__127164429_0.jpg |
 | hun-2-3-b.png | 管院＋二活 第三點：opendoc.png |
 | hun-3-1-puzzle.png | 臺大農場 第一點：image.png |
-| hun-3-1-board.jpg | **需補**：瑠公圳水源池旁的生態看板（要看得到生物學名） |
+| hun-3-1-board.jpg | 臺大農場 第一點 題解：IMG_9410_2.heic（生態看板） |
 | hun-3-2-a.png | 臺大農場 第二點：截圖_2026-11-26_晚上7.54.34.png |
 | hun-3-2-b.png | 臺大農場 第二點：image.png |
 | hun-3-2-sign.jpg | 臺大農場 第二點 題解：IMG_9415_2.heic（田心房招牌） |
