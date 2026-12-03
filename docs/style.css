@@ -221,6 +221,46 @@ figure.img.is-missing .missing {
 .doc-note { margin-top: 26px; }
 .slip-card .btn.primary { margin-top: 18px; }
 
+/* 舊檔案紙（::: 標題 … :::）：裝訂孔、雙線標題、藍筆填寫的空格、角落的存查章 */
+.paper {
+  position: relative; margin: 8px -6px 6px; padding: 20px 14px 46px 30px;
+  background: #e9e0c8;
+  background-image:
+    radial-gradient(140% 90% at 90% 0%, rgba(255, 252, 238, 0.65), transparent 55%),
+    radial-gradient(70% 50% at 0% 100%, rgba(140, 100, 40, 0.18), transparent 70%);
+  color: #2a241a;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(90, 70, 30, 0.32) inset, 0 26px 50px -24px rgba(0, 0, 0, 0.95);
+}
+.paper::before {
+  content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 10px;
+  background:
+    radial-gradient(circle at 50% 70px, var(--night-2) 0 4px, rgba(60, 45, 20, 0.35) 4.5px, transparent 5.5px),
+    radial-gradient(circle at 50% calc(100% - 70px), var(--night-2) 0 4px, rgba(60, 45, 20, 0.35) 4.5px, transparent 5.5px);
+}
+.paper-head { text-align: center; padding-bottom: 8px; margin-bottom: 16px; border-bottom: 3px double rgba(42, 36, 26, 0.55); }
+.paper-head span { font: 900 19px/1.4 var(--serif); letter-spacing: 0.4em; margin-right: -0.4em; }
+.paper .prose, .paper .ln { color: inherit; }
+.paper strong { color: #8a2416; }
+.paper .table-wrap { margin: 4px 0 0; }
+.paper table { font: 14px/1.5 var(--serif); background: rgba(255, 252, 242, 0.4); }
+.paper th, .paper td { border-color: rgba(42, 36, 26, 0.42); padding: 7px 8px; }
+.paper th { font-size: 13px; font-weight: 700; color: #4a3f2c; background: rgba(42, 36, 26, 0.07); }
+.paper td:first-child { white-space: nowrap; }
+.paper td.fill { padding: 0 4px; vertical-align: middle; }
+.paper td.fill input {
+  display: block; width: 100%; min-width: 4.6em; height: 36px; margin: 0; padding: 0 2px;
+  border: 0; border-bottom: 1px dashed rgba(42, 36, 26, 0.35); border-radius: 0; background: transparent;
+  color: #1c3c8c; font: 600 16px/1 var(--serif); letter-spacing: 0.02em;
+}
+.paper td.fill input:focus { outline: none; border-bottom: 1.5px solid #1c3c8c; background: rgba(28, 60, 140, 0.07); }
+.paper-stamp {
+  position: absolute; right: 16px; bottom: 12px; padding: 4px 7px 3px;
+  border: 2px solid rgba(170, 38, 26, 0.6); border-radius: 3px; color: rgba(170, 38, 26, 0.6);
+  font: 900 14px/1 var(--serif); letter-spacing: 0.3em; text-indent: 0.3em;
+  transform: rotate(-7deg); pointer-events: none;
+}
+
 .choose { display: grid; gap: 14px; margin-top: 34px; }
 .line-card {
   position: relative; overflow: hidden;

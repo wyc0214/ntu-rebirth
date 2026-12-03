@@ -28,20 +28,21 @@
 | pho-2-3-stele.jpg | 醉月湖 第三點 題解：IMG_4605.heic（石碑） |
 | pho-3-1-a.jpg | 辛亥路後門 第一點：IMG_7388.heic（黑影圖） |
 | pho-3-1-b.jpg | 辛亥路後門 第一點：IMG_7430.jpeg |
-| pho-3-1-c.png | 辛亥路後門 第一點：image.png |
+| pho-3-1-c.png | 辛亥路後門 第一點：newphoto/社科院樹.png（圈出的區域） |
+| pho-3-2-forest.jpg | 辛亥路後門 第二點 故事：newphoto/微光森林.HEIC |
 | pho-3-2-tree1.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7395.jpeg |
 | pho-3-2-wall-1.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7392.jpeg（傑出校友牆，第一到第九屆） |
 | pho-3-2-wall-2.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7438.jpeg（傑出校友牆，第十到第十七屆） |
 | pho-3-2-tree2.png | 辛亥路後門 第二點 第二棵樹：image.png（真值表） |
 | pho-3-2-tree3.png | 辛亥路後門 第二點 第三棵樹：image.png（MST） |
-| pho-3-2-tree4.png | 辛亥路後門 第二點 第四棵樹：image.png |
+| pho-3-2-tree4.png | 辛亥路後門 第二點 第四棵樹：newphoto/第四顆樹 樹葉.png |
 
 ## 靈魂線
 
 | 檔名 | 來源 |
 | --- | --- |
 | hun-1-1-poem.jpg | 椰林舟山 第一點：E5374C03-CA89-415D-9B82-F6B94ED822B4.jpeg |
-| hun-1-1-building.jpg | **需補**：行政大樓正門上窗兩旁的裝飾 |
+| hun-1-1-building.jpg | 椰林舟山 第一點：newphoto/行政大樓.jpg（正門上窗兩旁的裝飾） |
 | hun-1-2-a.jpg | 椰林舟山 第二點：IMG_4722.jpg |
 | hun-1-2-b.png | 椰林舟山 第二點：螢幕擷取畫面_2026-11-29_142016.png |
 | hun-1-2-c.jpg | 椰林舟山 第二點：S__131014659.jpg |

@@ -114,7 +114,7 @@
   function loadSave() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE));
-      if (s && s.v === G.version) { s.seen = s.seen || {}; s.part = s.part || {}; return s; }
+      if (s && s.v === G.version) { s.seen = s.seen || {}; s.part = s.part || {}; s.fill = s.fill || {}; return s; }
     } catch (e) { /* 私密模式或被清除 */ }
     return null;
   }
@@ -129,10 +129,28 @@
     return {
       v: G.version, startedAt: Date.now(), gameDate: `${d.getMonth() + 1} 月 ${d.getDate()} 日`,
       stage: 'prologue', keys: {}, pos: { pho: 1, hun: 1 }, active: 'pho',
-      hints: {}, merged: false, overlapOpen: false, ending: null, seen: {}, part: {},
+      hints: {}, merged: false, overlapOpen: false, ending: null, seen: {}, part: {}, fill: {},
     };
   }
   const seen = (k) => !!(S && S.seen && S.seen[k]);
+  // 檔案紙上自己填的格子：打字就記下來，切走再回來還在
+  let fillTimer = 0;
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!S || !el.dataset || !el.dataset.fill) return;
+    const page = S.fill[el.dataset.fill] || (S.fill[el.dataset.fill] = {});
+    if (el.value) page[el.dataset.k] = el.value; else delete page[el.dataset.k];
+    clearTimeout(fillTimer);
+    fillTimer = setTimeout(save, 300);
+  });
+  document.addEventListener('keydown', (e) => {
+    const el = e.target;
+    if (e.key !== 'Enter' || !el.dataset || !el.dataset.fill) return;
+    e.preventDefault();
+    const all = [...document.querySelectorAll('input[data-fill]')];
+    const nx = all[all.indexOf(el) + 1];
+    if (nx) nx.focus(); else el.blur();
+  });
   const markSeen = (k) => { if (S) { S.seen[k] = 1; save(); } };
 
   /* ---------- 解密後的內容（只放記憶體） ---------- */
@@ -170,10 +188,34 @@
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   const IMG_LINE = /^!\[([^\]]*)\]\(([\w.\-]+)\)$/;
 
-  /** 排版：每一行都是獨立的一行，會一行一行浮現；【】是系統訊息，會用打字的方式出現。 */
-  function md(text) {
+  /**
+   * 排版：每一行都是獨立的一行，會一行一行浮現；【】是系統訊息，會用打字的方式出現。
+   * 「::: 標題」到單獨一行「:::」之間排成一張舊檔案紙；fillKey 有給的話，紙上表格的空格可以填寫。
+   */
+  const PAPER = /^[ \t]*:::[ \t]*(\S[^\n]*)?\n([\s\S]*?)\n[ \t]*:::[ \t]*$/m;
+  let FILL = null; // 正在排的檔案紙：{ key, t }
+  function md(text, fillKey) {
     if (!text) return '';
     text = String(text).replace(/\{\{遊戲日期\}\}/g, S ? S.gameDate : '');
+    const out = [];
+    let m, n = 0;
+    while ((m = text.match(PAPER))) {
+      out.push(mdBlocks(text.slice(0, m.index)));
+      out.push(paper(m[1] || '', m[2], fillKey ? fillKey + (n ? `~${n}` : '') : null));
+      text = text.slice(m.index + m[0].length);
+      n++;
+    }
+    out.push(mdBlocks(text));
+    return out.join('');
+  }
+  function paper(title, body, key) {
+    FILL = key ? { key, t: 0 } : null;
+    const inner = mdBlocks(body);
+    FILL = null;
+    return `<div class="paper">${title ? `<div class="paper-head rv"><span>${inline(title.trim())}</span></div>` : ''}` +
+      `<div class="paper-body">${inner}</div><span class="paper-stamp" aria-hidden="true">存查</span></div>`;
+  }
+  function mdBlocks(text) {
     const out = [];
     for (const block of text.split(/\n\s*\n/)) {
       const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -204,8 +246,15 @@
       const rows = g.filter((l) => !/^\|?\s*:?-{2,}/.test(l))
         .map((l) => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()));
       const [head, ...body] = rows;
+      const t = FILL ? FILL.t++ : 0;
+      const cell = (c, r, j) => {
+        if (c || !FILL) return `<td>${inline(c)}</td>`;
+        const k = `${t}:${r}:${j}`;
+        const v = ((S && S.fill && S.fill[FILL.key]) || {})[k] || '';
+        return `<td class="fill"><input data-fill="${esc(FILL.key)}" data-k="${k}" value="${esc(v)}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-label="${esc(`${body[r][0] || ''} ${head[j] || ''}`.trim())}"></td>`;
+      };
       return `<div class="table-wrap rv"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>` +
-        `<tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+        `<tbody>${body.map((r, ri) => `<tr>${r.map((c, j) => cell(c, ri, j)).join('')}</tr>`).join('')}</tbody></table></div>`;
     }
     return g.map((l) => `<p class="ln rv">${inline(l)}</p>`).join('');
   }
@@ -537,11 +586,11 @@
         <h2 class="point-title">${esc(c.title)}</h2>
       </header>
       ${c.story ? `<section class="prose story">${md(c.story)}</section>` : ''}
-      ${puzzleBlock(c)}
+      ${puzzleBlock(c, solved)}
       ${solved ? '' : `${hintsBlock(c.id, c.hints)}
         <form class="answer rv ui" data-form="point" data-line="${line}" data-step="${step}" autocomplete="off">
           <label class="sr" for="ans">答案</label>
-          <input id="ans" name="ans" placeholder="輸入答案" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send">
+          <input id="ans" name="ans" placeholder="${esc(c.placeholder || '輸入答案')}"${c.keyboard ? ` inputmode="${esc(c.keyboard)}"` : ''} autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send">
           <button class="btn primary" type="submit">送出</button>
         </form>
         <p class="feedback" id="fb" aria-live="polite"></p>`}
@@ -550,10 +599,10 @@
   }
 
   /** 謎題區：一般的站直接顯示；有分頁（parts）的站先顯示按鈕，點了才進到那一頁。 */
-  function puzzleBlock(c) {
+  function puzzleBlock(c, solved) {
     const parts = c.parts || [];
     if (!parts.length) {
-      return c.puzzle ? `<section class="doc"><div class="doc-tab rv">謎題</div><div class="prose">${md(c.puzzle)}</div></section>` : '';
+      return c.puzzle ? `<section class="doc"><div class="doc-tab rv">謎題</div><div class="prose">${md(c.puzzle, c.id)}</div></section>` : '';
     }
     const sel = S.part[c.id];
     if (sel === undefined || !parts[sel]) {
@@ -579,7 +628,8 @@
         <button class="link-btn" data-act="part" data-id="${esc(c.id)}" data-i="-1">回到總覽</button>
         <span class="part-chips">${parts.map((x, i) => `<button class="${i === sel ? 'on' : ''}" data-act="part" data-id="${esc(c.id)}" data-i="${i}" aria-label="${esc(x.title)}"${i === sel ? ' aria-current="true"' : ''}>${NUM[i] || i + 1}</button>`).join('')}</span>
       </nav>
-      <div class="prose">${md(pt.body)}</div>
+      <div class="prose">${md(pt.body, `${c.id}/${sel}`)}</div>
+      ${solved ? '' : hintsBlock(`${c.id}/${sel}`, pt.hints)}
       <div class="part-foot rv ui">${next
         ? `<button class="btn ghost block" data-act="part" data-id="${esc(c.id)}" data-i="${sel + 1}">下一頁：${esc(next.title)}</button>`
         : `<button class="btn ghost block" data-act="part" data-id="${esc(c.id)}" data-i="-1">回到總覽</button>`}</div>
