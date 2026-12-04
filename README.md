@@ -13,6 +13,7 @@
 | `docs/images/` | 題目用的圖片，檔名清單見 `docs/images/README.md` |
 | `content/game.toml` | **後台**：故事、題目、答案、學分全部在這裡。含明文答案，已被 `.gitignore` 排除，只留在本地 |
 | `tools/build.py` | 把 `game.toml` 轉成 `docs/data.js` |
+| `docs/sync.js`、`firestore.rules` | 組隊同步（見下方） |
 
 ## 改內容的流程
 
@@ -26,6 +27,18 @@
 
 網址後面加 `?admin`，輸入 `game.toml` 裡的 `admin_password`，就能跳到任一關、讓兩條線直接到總圖、重置進度。只影響當下那支手機。
 
-## 目前是單機版
+## 單機與組隊
 
-一支手機可以在上方切換魄線、靈魂線，進度存在瀏覽器的 localStorage。之後要改成兩支手機同步，需要另外接雲端資料庫。
+- **正式網址**（`docs/index.html`）：目前是單機版，一支手機在上方切換魄線、靈魂線，進度存在這支手機的瀏覽器裡。
+- **組隊測試網址**（`docs/beta/index.html`，網址後面加 `beta/`）：兩支手機各走一條線，即時同步。
+  一支按「開始新遊戲」拿到六位數代碼，另一支按「加入隊伍」輸入代碼。進度和正式版分開存。
+  測好之後，把 `docs/index.html` 加上 `<script>window.TEAM_MODE = true;</script>`（放在 `data.js` 前面）就會變成正式版。
+
+組隊用的是 Firebase（專案 `ntu-rebirth`）：
+
+| 檔案 | 內容 |
+| --- | --- |
+| `docs/sync.js` | 匿名登入、建立／加入隊伍、選路線、即時同步。Firebase 的 config 在這裡，本來就是公開的 |
+| `firestore.rules` | Firestore 的安全規則，改了要貼到 Firebase 主控台 → Firestore → 規則，按「發布」 |
+
+雲端只存解開的關卡金鑰、提示次數、結局，不存答案。後台在組隊中跳關，會同步到隊友的手機。

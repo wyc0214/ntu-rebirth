@@ -578,6 +578,52 @@ figure.img.is-missing .missing {
 .admin-row select { height: 36px; border: 1px solid var(--rim-2); border-radius: 4px; background: var(--night); padding: 0 8px; }
 .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 
+/* ---------------------------------------------------------------- 組隊 */
+.btn-sub { font-size: 12px; font-weight: 500; letter-spacing: 0.12em; opacity: 0.62; }
+.team-code {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+  max-width: 360px; margin: 26px auto 22px;
+}
+.team-code span {
+  display: grid; place-items: center; height: 62px;
+  border: 1px solid rgba(184, 166, 255, 0.38); border-radius: 4px;
+  background: rgba(184, 166, 255, 0.07);
+  color: var(--sys); font: 900 34px/1 var(--serif);
+  text-shadow: 0 0 18px rgba(184, 166, 255, 0.6);
+}
+.team-code span:nth-child(4) { margin-left: 8px; }
+.roster { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 8px; }
+.roster li {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 14px; border: 1px solid var(--rim); border-radius: 3px; font-size: 15px; color: var(--dim);
+}
+.roster li span { font-size: 13px; }
+.roster li.ok { color: var(--moon); border-color: rgba(184, 166, 255, 0.4); }
+.roster li.ok span { color: var(--sys); }
+.roster li.wait span { animation: breathe 1.8s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.35; } }
+.line-card.taken { opacity: 0.42; filter: saturate(0.4); }
+.line-card.taken .glyph { text-shadow: none; }
+.switch.team .me, .switch.team .mate {
+  display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; border-radius: 4px;
+}
+.switch.team .me { color: var(--c); background: rgba(235, 229, 214, 0.05); }
+.switch.team .me b { text-shadow: 0 0 16px var(--c); }
+.switch.team .mate { color: var(--faint); align-items: center; }
+.switch.team .mate b { color: var(--c); opacity: 0.55; font-size: 18px; }
+.switch.team .mate span { font-size: 12px; }
+.net { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.net.ok { background: #7fdc9a; box-shadow: 0 0 8px rgba(127, 220, 154, 0.7); }
+.net.error { background: var(--seal); }
+.net.off { animation: breathe 1.2s ease-in-out infinite; }
+.modal .code-input {
+  width: 100%; height: 58px; margin-top: 12px; padding: 0 12px;
+  border: 1px solid var(--rim-2); border-radius: 4px; background: var(--night);
+  color: var(--sys); font: 900 30px/1 var(--serif); letter-spacing: 0.4em; text-align: center;
+}
+.modal .code-input::placeholder { font: 400 16px var(--sans); letter-spacing: 0.1em; color: var(--faint); }
+.modal .busy { margin: 6px 0; color: var(--sys); text-align: center; animation: breathe 1.6s ease-in-out infinite; }
+
 @media (min-width: 640px) {
   .choose { grid-template-columns: 1fr 1fr; }
   .line-card { grid-template-columns: 1fr; text-align: center; justify-items: center; padding: 26px 18px; }
@@ -586,6 +632,8 @@ figure.img.is-missing .missing {
 }
 @media (max-width: 360px) {
   .switch span { display: none; }
+  .switch.team .mate span { display: inline; }
+  .team-code span { height: 52px; font-size: 28px; }
   .cell { width: 28px; }
   .stage, .chapter { padding-left: 18px; padding-right: 18px; }
 }

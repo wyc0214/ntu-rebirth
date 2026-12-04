@@ -1,6 +1,11 @@
-/* 重生之我要奪回屬於我的學分 —— 單機版
+/* 重生之我要奪回屬於我的學分
  * 內容來自 data.js（由 tools/build.py 從 content/game.toml 產生）。
  * 每一關的後續內容都加密，只有輸入正確答案才解得開。
+ *
+ * 兩種玩法：
+ *   單機：一支手機在上方切換魂、魄兩條線，進度只存在這支手機。
+ *   組隊：index.html 設定 window.TEAM_MODE = true 才會出現。兩支手機各走一條線，
+ *         透過 sync.js（Firebase）即時同步。
  */
 (() => {
   'use strict';
@@ -9,7 +14,9 @@
   if (!G) { document.getElementById('app').textContent = '找不到 data.js，請先執行 python3 tools/build.py'; return; }
   const SALT = G.meta.salt;
   const LINES = ['pho', 'hun'];
-  const STORE = 'ntu-rebirth:save:v' + G.version;
+  const TEAM_ON = !!window.TEAM_MODE;
+  const SCRIPT_URL = (document.currentScript && document.currentScript.src) || location.href;
+  const STORE = 'ntu-rebirth:save:v' + G.version + (window.GAME_CHANNEL ? ':' + window.GAME_CHANNEL : '');
   const ADMIN_STORE = 'ntu-rebirth:admin:v' + G.version;
   const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
@@ -118,8 +125,12 @@
     } catch (e) { /* 私密模式或被清除 */ }
     return null;
   }
-  function save() {
+  function localSave() {
     try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* 存不了就算了，遊戲照玩 */ }
+  }
+  function save() {
+    localSave();
+    if (S && S.team) schedulePush();
   }
   function loadAdmin() {
     try { return JSON.parse(sessionStorage.getItem(ADMIN_STORE)); } catch (e) { return null; }
@@ -163,6 +174,184 @@
     return cache[name];
   }
   const resetCache = () => Object.keys(cache).forEach((k) => delete cache[k]);
+
+  /* ================================================================ 組隊同步
+   * 共用：stage、keys、hints、merged、overlapOpen、ending、epoch（雲端 teams/{代碼}）
+   * 各自：pos、active、seen、part、fill、team（只在這支手機）
+   * 進度只會增加，所以兩邊取聯集；後台改進度時 epoch 加一，以那一份為準。 */
+  const STAGES = ['lobby', 'prologue', 'first', 'gate', 'choose', 'play'];
+  const stageRank = (s) => STAGES.indexOf(s);
+  const net = { conn: null, connecting: null, unwatch: null, remote: null, state: 'off', members: [], lineOf: {}, timer: 0, retry: 0 };
+  const encK = (k) => String(k).replace(/\//g, '|');
+  const decK = (k) => String(k).replace(/\|/g, '/');
+  const mapKeys = (o, f) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [f(k), v]));
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  const myUid = () => (net.conn ? net.conn.uid : null);
+  const myLine = () => (S && S.team ? S.team.line : S ? S.active : null);
+  /** 隊友走的線；不知道就是 null */
+  function mateLine() {
+    const me = myUid();
+    const u = Object.keys(net.lineOf).find((k) => k !== me);
+    return u ? net.lineOf[u] : null;
+  }
+
+  function connectSync() {
+    if (net.conn) return Promise.resolve(net.conn);
+    if (!net.connecting) {
+      net.connecting = withTimeout(import(new URL('sync.js', SCRIPT_URL).href).then((m) => m.connect()), 20000)
+        .then((c) => (net.conn = c))
+        .catch((e) => { net.connecting = null; throw e; });
+    }
+    return net.connecting;
+  }
+
+  function sharedOf(s) {
+    return {
+      v: G.version, epoch: s.epoch || 0, startedAt: s.startedAt, gameDate: s.gameDate, stage: s.stage,
+      keys: mapKeys(s.keys, encK), hints: mapKeys(s.hints, encK),
+      merged: !!s.merged, overlapOpen: !!s.overlapOpen, ending: s.ending || null,
+    };
+  }
+  function readRemote(d) {
+    return {
+      epoch: d.epoch || 0, stage: d.stage || 'lobby', startedAt: d.startedAt, gameDate: d.gameDate,
+      keys: mapKeys(d.keys, decK), hints: mapKeys(d.hints, decK),
+      merged: !!d.merged, overlapOpen: !!d.overlapOpen, ending: d.ending || null,
+    };
+  }
+
+  /** 開始監看這一隊；連不上就每 10 秒再試一次。 */
+  async function startTeam() {
+    if (!S || !S.team || net.unwatch) return;
+    clearTimeout(net.retry);
+    try {
+      await connectSync();
+    } catch (e) {
+      net.state = 'offline'; patchMate();
+      net.retry = setTimeout(startTeam, 10000);
+      return;
+    }
+    if (!S || !S.team || net.unwatch) return;
+    const code = S.team.code;
+    net.unwatch = net.conn.watch(code, (d, meta) => onRemote(code, d, meta), (e) => {
+      console.warn('同步中斷', e);
+      net.state = 'error'; patchMate();
+      stopTeam();
+      net.retry = setTimeout(startTeam, 10000);
+    });
+  }
+  function stopTeam() {
+    if (net.unwatch) net.unwatch();
+    Object.assign(net, { unwatch: null, remote: null, members: [], lineOf: {} });
+  }
+
+  function onRemote(code, d, meta) {
+    if (!S || !S.team || S.team.code !== code || !d) return;
+    net.state = meta.fromCache ? 'offline' : 'ok';
+    const me = myUid();
+    if (!(d.members || []).includes(me)) return kicked();
+    const before = viewSig();
+    const r = readRemote(d);
+    net.remote = r; net.members = d.members || []; net.lineOf = d.lineOf || {};
+    if (r.epoch > (S.epoch || 0)) {
+      // 有人用後台改過進度：整份照雲端
+      Object.assign(S, { epoch: r.epoch, stage: r.stage, keys: { ...r.keys }, hints: { ...r.hints }, merged: r.merged, overlapOpen: r.overlapOpen, ending: r.ending });
+    } else if (r.epoch === (S.epoch || 0)) {
+      for (const [k, v] of Object.entries(r.keys)) if (!S.keys[k]) S.keys[k] = v;
+      for (const [k, v] of Object.entries(r.hints)) if ((S.hints[k] || 0) < v) S.hints[k] = v;
+      if (stageRank(r.stage) > stageRank(S.stage)) S.stage = r.stage;
+      if (r.merged) S.merged = true;
+      if (r.overlapOpen) S.overlapOpen = true;
+      if (r.ending && !S.ending) S.ending = r.ending;
+    }
+    if (r.startedAt && r.startedAt < S.startedAt) { S.startedAt = r.startedAt; S.gameDate = r.gameDate; }
+    const line = net.lineOf[me] || null;
+    if (line && S.team.line !== line) { S.team.line = line; S.active = line; S.pos[line] = frontier(line); }
+    resetCache();
+    sanitizeSave();
+    if (S.ending && !S.keys.final) S.ending = null;
+    localSave();
+    push();
+    if (ui.screen !== 'game') return;
+    const after = viewSig();
+    if (after === before) return patchMate();
+    const moved = before.split('#')[0] !== after.split('#')[0];
+    if (moved) { ui.sheet = S.ending ? null : ui.sheet; render(); window.scrollTo({ top: 0 }); } else renderKeep();
+  }
+
+  /** 把這支手機有、雲端還沒有的進度送上去。 */
+  function push() {
+    clearTimeout(net.timer);
+    if (!S || !S.team || !net.conn || !net.remote) return;
+    const r = net.remote;
+    const ep = S.epoch || 0;
+    let p = {};
+    if (ep > r.epoch) {
+      p = sharedOf(S);
+      delete p.v;
+    } else if (ep === r.epoch) {
+      for (const [k, v] of Object.entries(S.keys)) if (r.keys[k] !== v) { p['keys.' + encK(k)] = v; r.keys[k] = v; }
+      for (const [k, v] of Object.entries(S.hints)) if ((r.hints[k] || 0) < v) { p['hints.' + encK(k)] = v; r.hints[k] = v; }
+      if (stageRank(S.stage) > stageRank(r.stage)) p.stage = r.stage = S.stage;
+      if (S.merged && !r.merged) p.merged = r.merged = true;
+      if (S.overlapOpen && !r.overlapOpen) p.overlapOpen = r.overlapOpen = true;
+      if (S.ending && !r.ending) p.ending = r.ending = S.ending;
+    }
+    if (!Object.keys(p).length) return;
+    net.conn.update(S.team.code, p).catch((e) => { console.warn('同步失敗', e); net.state = 'error'; patchMate(); });
+  }
+  function schedulePush() {
+    clearTimeout(net.timer);
+    net.timer = setTimeout(push, 0);
+  }
+
+  /** 畫面上看得到的東西有沒有變。# 前面變了就整頁換掉並回到最上面。 */
+  function viewSig() {
+    if (!S) return '';
+    const own = S.team && S.team.line;
+    const story = S.stage !== 'play' || !own;
+    return JSON.stringify([S.stage, !!S.ending, own, S.epoch || 0]) + '#' + JSON.stringify([
+      S.merged, S.overlapOpen, arrived('pho'), arrived('hun'), own ? solvedCount(own) : 0,
+      story ? [net.members.length, net.lineOf, S.hints, Object.keys(S.keys).length] : 0,
+    ]);
+  }
+
+  /** 重畫但保留正在打的答案、捲動位置。 */
+  function renderKeep() {
+    const keyOf = (el) => (el.id === 'mask-in' ? '#mask-in' : (() => {
+      const f = el.closest('form[data-form]');
+      return f ? `${f.dataset.form}:${f.dataset.line || ''}:${f.dataset.step || ''}` : '';
+    })());
+    const kept = [...document.querySelectorAll('#mask-in, form[data-form] input[name="ans"]')]
+      .map((el) => [keyOf(el), el.value, el === document.activeElement]).filter((k) => k[0]);
+    const y = window.scrollY;
+    render();
+    kept.forEach(([k, v, focused]) => {
+      const el = [...document.querySelectorAll('#mask-in, form[data-form] input[name="ans"]')].find((x) => keyOf(x) === k);
+      if (!el) return;
+      if (v) { el.value = v; el.dispatchEvent(new Event('input')); }
+      if (focused) el.focus({ preventScroll: true });
+    });
+    window.scrollTo({ top: y });
+  }
+
+  /** 上方的隊友狀態，不重畫整頁 */
+  function patchMate() {
+    const el = document.querySelector('[data-mate]');
+    if (el) el.innerHTML = mateHtml();
+    const ro = document.querySelector('[data-roster]');
+    if (ro) ro.innerHTML = rosterHtml();
+  }
+
+  function kicked() {
+    const code = S.team.code;
+    stopTeam();
+    S.team = null;
+    localSave();
+    render();
+    modal(`<h3>這支手機已經離開隊伍</h3><p>隊伍 ${esc(code)} 的路線被另一支手機接手了。這支手機改成單機模式，可以在上方切換兩條線。</p>
+      <div class="actions"><button class="btn primary block" data-m="ok">知道了</button></div>`);
+  }
   const idOf = (line, step) => G.order[line][step - 1];
   const isSolved = (line, step) => !!(S && S.keys[idOf(line, step)]);
   const solvedCount = (line) => G.order[line].filter((id) => S.keys[id]).length;
@@ -394,12 +583,12 @@
     cancelReveal(false);
     interToken++;
     document.querySelectorAll('.inter').forEach((el) => el.remove());
-    const playing = S && ui.screen === 'game' && (S.stage === 'play' || S.ending);
+    const playing = S && ui.screen === 'game' && (inPlay() || S.ending);
     document.body.dataset.line = playing ? S.active : '';
-    document.body.dataset.screen = !S || ui.screen === 'title' ? 'title' : S.ending ? 'ending' : S.stage;
+    document.body.dataset.screen = !S || ui.screen === 'title' ? 'title' : S.ending ? 'ending' : inPlay() ? 'play' : S.stage === 'play' ? 'choose' : S.stage;
     if (ui.screen === 'title' || !S) $app.innerHTML = titleScreen();
     else if (S.ending) $app.innerHTML = endingScreen();
-    else if (S.stage === 'play') $app.innerHTML = playScreen();
+    else if (inPlay()) $app.innerHTML = playScreen();
     else $app.innerHTML = storyScreen();
     $app.querySelectorAll('[data-act]').forEach(bindAct);
     $app.querySelectorAll('form[data-form]').forEach(bindForm);
@@ -418,8 +607,11 @@
     }
   }
 
+  /** 已經選好路線、在路線上解題（組隊時，隊友先選了路線，這支手機還要自己選） */
+  function inPlay() { return !!S && S.stage === 'play' && (!S.team || !!S.team.line); }
+
   function pendingInterstitial() {
-    if (!S || ui.screen !== 'game' || S.ending || S.stage !== 'play') return null;
+    if (!S || ui.screen !== 'game' || S.ending || !inPlay()) return null;
     const line = S.active;
     const pos = S.pos[line];
     if (pos >= 10) {
@@ -447,16 +639,42 @@
       <h1 class="title rv">${split('重生之我要\n奪回屬於我的學分', 'drift')}</h1>
       <p class="subtitle rv">${esc(G.meta.subtitle)}</p>
       <div class="title-actions rv ui">
-        ${has ? '<button class="btn primary" data-act="continue">繼續遊戲</button>' : ''}
+        ${has ? `<button class="btn primary" data-act="continue">繼續遊戲${S.team ? `<small class="btn-sub">隊伍 ${esc(S.team.code)}</small>` : ''}</button>` : ''}
         <button class="btn ${has ? 'ghost' : 'primary'}" data-act="new">開始新遊戲</button>
+        ${TEAM_ON ? '<button class="btn ghost" data-act="join">加入隊伍</button>' : ''}
       </div>
-      <p class="fineprint rv ui">單機測試版：一支手機可以切換魂、魄兩條路線，進度存在這支手機的瀏覽器裡。</p>
+      ${TEAM_ON
+        ? `<p class="fineprint rv ui">兩支手機一起玩：一支按「開始新遊戲」，另一支按「加入隊伍」，輸入第一支手機上的代碼。<br>
+            <button class="link-btn" data-act="solo">只有一支手機？用單機模式玩</button></p>`
+        : '<p class="fineprint rv ui">單機測試版：一支手機可以切換魂、魄兩條路線，進度存在這支手機的瀏覽器裡。</p>'}
     </main>`;
+  }
+
+  /* ---------- 組隊 ---------- */
+  function rosterHtml() {
+    if (!S || !S.team) return '';
+    if (!net.remote) return `<li class="wait">${net.state === 'offline' || net.state === 'error' ? '連不上雲端，正在重試……' : '連線中……'}</li>`;
+    const me = myUid();
+    const mate = net.members.find((m) => m !== me);
+    return `<li class="ok">這支手機<span>已加入</span></li>
+      <li class="${mate ? 'ok' : 'wait'}">隊友的手機<span>${mate ? '已加入' : '等待加入……'}</span></li>`;
+  }
+  function lobbyScreen() {
+    const code = S.team.code;
+    const both = net.members.length >= 2;
+    return chapter('lobby', '組隊', '你們的隊伍', `
+      <p class="rv">兩支手機各走一條路線，解開的進度會即時同步到對方手機上。</p>
+      <div class="team-code rv" role="img" aria-label="隊伍代碼 ${esc(code)}">${code.split('').map((c) => `<span>${esc(c)}</span>`).join('')}</div>
+      <p class="rv">請隊友用另一支手機打開這個網站，按「加入隊伍」，輸入上面這六個數字。</p>
+      <ul class="roster rv" data-roster>${rosterHtml()}</ul>`,
+    both ? '<button class="btn primary" data-act="to-prologue">兩支手機都到齊了，開始</button>'
+      : '<button class="btn primary" data-act="to-prologue">先開始，隊友晚點再加入</button>');
   }
 
   /* ---------- 序章、第一道謎題、正門、抉擇 ---------- */
   function storyScreen() {
-    const st = S.stage;
+    const st = S.stage === 'play' ? 'choose' : S.stage;
+    if (st === 'lobby') return lobbyScreen();
     if (st === 'prologue') {
       return chapter('prologue', '序章', G.prologue.title, md(G.prologue.text),
         '<button class="btn primary" data-act="to-first">繼續</button>');
@@ -481,14 +699,16 @@
     const fb = box('first');
     if (st === 'gate') return chapter('gate', '序章', fb.gateTitle, md(fb.after), '<button class="btn primary" data-act="to-choose">繼續</button>');
     if (st === 'choose') {
+      const taken = S.team ? mateLine() : null;
       return chapter('choose', '序章', fb.chooseTitle, md(fb.choose) + `
         <div class="choose">
-          ${LINES.map((l) => `<button class="line-card rv ui" data-act="choose" data-line="${l}" style="--c:var(--${l})">
+          ${LINES.map((l) => `<button class="line-card rv ui${taken === l ? ' taken' : ''}" data-act="choose" data-line="${l}" style="--c:var(--${l})"${taken === l ? ' disabled' : ''}>
             <span class="glyph">${esc(G.lines[l].name)}</span>
             <span class="lc-name">${esc(G.lines[l].full)}<small>${esc(G.lines[l].area)}</small></span>
-            <span class="lc-desc">${esc(G.lines[l].desc)}</span></button>`).join('')}
+            <span class="lc-desc">${taken === l ? '隊友已經選了這條線。' : esc(G.lines[l].desc)}</span></button>`).join('')}
         </div>
-        <p class="fineprint rv ui">單機測試版：選好之後，畫面上方也可以隨時切換到另一條線。</p>`, '');
+        <p class="feedback" id="fb-choose" aria-live="polite"></p>
+        <p class="fineprint rv ui">${S.team ? '每支手機各選一條線，選了就不能換。' : '單機測試版：選好之後，畫面上方也可以隨時切換到另一條線。'}</p>`, '');
     }
     return '';
   }
@@ -554,7 +774,26 @@
       <main class="stage" id="stage">${pos >= 10 ? libraryView(line) : pointView(line, pos)}</main>`;
   }
 
+  function mateHtml() {
+    if (!S || !S.team || !S.team.line) return '';
+    const o = otherLine(S.team.line);
+    const someone = mateLine() === o || solvedCount(o) > 0;
+    const st = arrived(o) ? '已到總圖' : someone ? `第 ${frontier(o)} 站` : '還沒有人';
+    const dot = { ok: '已連線', offline: '離線中，恢復連線後會自動同步', error: '同步出了問題，正在重試' }[net.state] || '連線中';
+    return `<b>${esc(G.lines[o].name)}</b><span>${st}</span><i class="net ${net.state}" title="${dot}" aria-label="${dot}"></i>`;
+  }
+
   function topbar() {
+    if (S.team) {
+      const l = S.team.line;
+      return `<header class="topbar">
+        <div class="switch team" aria-label="路線">
+          <div class="me on" style="--c:var(--${l})"><b>${esc(G.lines[l].name)}</b><span>${esc(G.lines[l].full)}</span></div>
+          <div class="mate" data-mate style="--c:var(--${otherLine(l)})" title="隊友的進度">${mateHtml()}</div>
+        </div>
+        <button class="book-btn" data-act="book"><span class="book-ico" aria-hidden="true"></span>學分簿</button>
+      </header>`;
+    }
     return `<header class="topbar">
       <div class="switch" role="tablist" aria-label="切換路線">${LINES.map((l) => `<button role="tab" aria-selected="${S.active === l}" class="${S.active === l ? 'on' : ''}" data-act="switch" data-line="${l}" style="--c:var(--${l})"><b>${esc(G.lines[l].name)}</b><span>${esc(G.lines[l].full)}</span></button>`).join('')}</div>
       <button class="book-btn" data-act="book"><span class="book-ico" aria-hidden="true"></span>學分簿</button>
@@ -814,13 +1053,18 @@
     let top = true;
     switch (name) {
       case 'new':
-        if (S && !confirm('要放棄目前的進度，重新開始嗎？')) return;
-        S = freshState(); resetCache(); save(); ui.screen = 'game'; break;
-      case 'continue': ui.screen = 'game'; break;
+        if (TEAM_ON) return newTeam();
+        return soloGame();
+      case 'solo': return soloGame();
+      case 'join': return joinDialog();
+      case 'continue': ui.screen = 'game'; if (S.team) startTeam(); break;
+      case 'to-prologue': S.stage = 'prologue'; break;
       case 'to-first': S.stage = 'first'; break;
       case 'to-choose': S.stage = 'choose'; break;
-      case 'choose': S.active = ds.line; S.stage = 'play'; break;
-      case 'switch': if (S.active === ds.line) return; S.active = ds.line; break;
+      case 'choose':
+        if (S.team) return claimLine(ds.line);
+        S.active = ds.line; S.stage = 'play'; break;
+      case 'switch': if (S.team || S.active === ds.line) return; S.active = ds.line; break;
       case 'goto': S.pos[S.active] = Math.min(+ds.step, frontier(S.active)); break;
       case 'hint': S.hints[ds.id] = (S.hints[ds.id] || 0) + 1; top = false; break;
       case 'part': {
@@ -843,6 +1087,106 @@
     const y = window.scrollY;
     render();
     window.scrollTo({ top: top ? 0 : y });
+  }
+
+  /* ---------- 開局、組隊 ---------- */
+  function startFresh(st) {
+    stopTeam();
+    S = st; resetCache(); save(); ui.screen = 'game'; ui.sheet = null;
+    $modal.innerHTML = '';
+    render(); window.scrollTo({ top: 0 });
+  }
+  function soloGame() {
+    if (S && !confirm('要放棄目前的進度，重新開始嗎？')) return;
+    startFresh(freshState());
+  }
+  function busy(msg) {
+    modal(`<p class="busy">${esc(msg)}</p>`);
+  }
+
+  async function newTeam(again) {
+    if (!again && S && !confirm('要放棄目前的進度，開一隊新的嗎？')) return;
+    busy('正在建立隊伍……');
+    try {
+      const conn = await connectSync();
+      const st = freshState();
+      st.stage = 'lobby';
+      const code = await withTimeout(conn.create(sharedOf(st)), 20000);
+      st.team = { code, line: null };
+      startFresh(st);
+      startTeam();
+    } catch (e) {
+      console.warn('建立隊伍失敗', e);
+      modal(`<h3>連不上雲端</h3><p>現在沒辦法建立隊伍，可能是網路不穩。可以再試一次，或先用單機模式玩（一支手機切換兩條線）。</p>
+        <div class="actions split"><button class="btn ghost" data-m="solo">用單機模式</button><button class="btn primary" data-m="retry">再試一次</button></div>`,
+      (c) => { if (c === 'retry') newTeam(true); else if (c === 'solo') startFresh(freshState()); });
+    }
+  }
+
+  function joinDialog(msg) {
+    const m = modal(`<h3>加入隊伍</h3>
+      <p>輸入隊友手機上顯示的六位數代碼。${S ? '加入之後，這支手機原本的進度會被隊伍的進度取代。' : ''}</p>
+      <form id="join-form" autocomplete="off">
+        <input class="code-input" name="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="六位數代碼" aria-label="隊伍代碼">
+        <p class="feedback" id="fb-join" aria-live="polite">${msg || ''}</p>
+        <div class="actions split"><button type="button" class="btn ghost" data-m="cancel">取消</button><button class="btn primary">加入</button></div>
+      </form>`);
+    m.querySelector('#join-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = e.target.elements.code.value.replace(/\D/g, '');
+      if (code.length !== 6) return feedback('fb-join', '代碼是六個數字。', 'bad');
+      doJoin(code);
+    });
+  }
+
+  async function doJoin(code, takeover) {
+    feedback('fb-join', '連線中……');
+    try {
+      const conn = await connectSync();
+      const res = await withTimeout(conn.join(code, takeover), 20000);
+      if (res.error === 'missing') return document.getElementById('fb-join') ? feedback('fb-join', '找不到這組代碼，請再確認一次。', 'bad') : joinDialog('找不到這組代碼，請再確認一次。');
+      if (res.error === 'full') return takeoverDialog(code);
+      const d = res.data;
+      const r = readRemote(d);
+      const st = freshState();
+      Object.assign(st, { epoch: r.epoch, stage: r.stage, keys: r.keys, hints: r.hints, merged: r.merged, overlapOpen: r.overlapOpen, ending: r.ending });
+      if (r.startedAt) { st.startedAt = r.startedAt; st.gameDate = r.gameDate; }
+      const line = (d.lineOf || {})[conn.uid] || null;
+      st.team = { code, line };
+      if (line) st.active = line;
+      S = st;
+      sanitizeSave();
+      if (line) S.pos[line] = frontier(line);
+      startFresh(S);
+      startTeam();
+    } catch (e) {
+      console.warn('加入隊伍失敗', e);
+      if (document.getElementById('fb-join')) feedback('fb-join', '連不上雲端，請確認網路後再試一次。', 'bad');
+      else joinDialog('連不上雲端，請確認網路後再試一次。');
+    }
+  }
+
+  function takeoverDialog(code) {
+    modal(`<h3>這一隊已經有兩支手機了</h3>
+      <p>如果是換了手機或瀏覽器，可以接手原本那支手機的路線。接手之後，原本那支手機就會離開隊伍。</p>
+      <div class="actions split">${LINES.map((l) => `<button class="btn ghost" data-m="${l}">接手${esc(G.lines[l].full)}</button>`).join('')}</div>
+      <p class="feedback" id="fb-join" aria-live="polite"></p>
+      <div class="actions"><button class="btn ghost block" data-m="cancel">取消</button></div>`,
+    (c) => { if (LINES.includes(c)) { joinDialog(); doJoin(code, c); } });
+  }
+
+  async function claimLine(line) {
+    feedback('fb-choose', '選擇中……');
+    try {
+      const conn = await connectSync();
+      const ok = await withTimeout(conn.claim(S.team.code, line), 20000);
+      if (!ok) return feedback('fb-choose', '這條線隊友已經選了，請選另一條。', 'bad');
+      S.team.line = line; S.active = line; S.stage = 'play'; S.pos[line] = frontier(line);
+      save(); render(); window.scrollTo({ top: 0 });
+    } catch (e) {
+      console.warn('選路線失敗', e);
+      feedback('fb-choose', '要連上網路才能選路線，請再試一次。', 'bad');
+    }
   }
 
   function feedback(id, msg, cls) {
@@ -1039,7 +1383,7 @@
       return [...Array(10)].map((_, i) => `<option value="${i + 1}" ${cur === i + 1 ? 'selected' : ''}>${i === 9 ? '總圖' : `第 ${i + 1} 站`}</option>`).join('');
     };
     const m = modal(`<h3>後台</h3>
-      <p class="fineprint">只影響這支手機上的進度。</p>
+      <p class="fineprint">${S && S.team ? `組隊中（隊伍 ${esc(S.team.code)}）：跳關、合一、清除結局會同步到隊友的手機；重置只清掉這支手機。` : '只影響這支手機上的進度。'}</p>
       ${LINES.map((l) => `<div class="admin-row"><b>${esc(G.lines[l].full)}</b><select data-line="${l}">${opt(l)}</select><button class="btn tiny primary" data-jump="${l}">跳過去</button></div>`).join('')}
       <div class="admin-grid">
         <button class="btn tiny ghost" data-adm="both-lib">兩條線都到總圖</button>
@@ -1060,24 +1404,26 @@
   function ensureState() {
     if (!S) S = freshState();
     S.keys.first = ADMIN.first;
-    if (['prologue', 'first', 'gate', 'choose'].includes(S.stage)) S.stage = 'play';
+    if (['lobby', 'prologue', 'first', 'gate', 'choose'].includes(S.stage)) S.stage = 'play';
     ui.screen = 'game';
   }
   function afterAdmin() {
     if (!(arrived('pho') && arrived('hun'))) { S.merged = false; S.overlapOpen = false; delete S.keys.overlap; }
+    // 組隊時，後台的改動要整份蓋過雲端（包含刪掉的關卡）
+    if (S.team) S.epoch = (S.epoch || 0) + 1;
     resetCache(); save(); $modal.innerHTML = ''; render(); window.scrollTo({ top: 0 });
   }
   function adminJump(line, target) {
     ensureState();
     G.order[line].forEach((id, i) => { if (i + 1 < target) S.keys[id] = ADMIN[id]; else delete S.keys[id]; });
-    S.pos[line] = target; S.active = line; S.ending = null; delete S.keys.final;
+    S.pos[line] = target; if (!S.team) S.active = line; S.ending = null; delete S.keys.final;
     afterAdmin();
   }
   function adminDo(what) {
     if (what === 'logout') { ADMIN = null; try { sessionStorage.removeItem(ADMIN_STORE); } catch (e) { /* ignore */ } $modal.innerHTML = ''; renderAdminFab(); return; }
     if (what === 'reset') {
       if (!confirm('確定要清除這支手機上的所有進度？')) return;
-      S = null; try { localStorage.removeItem(STORE); } catch (e) { /* ignore */ }
+      stopTeam(); S = null; try { localStorage.removeItem(STORE); } catch (e) { /* ignore */ }
       resetCache(); ui.screen = 'title'; ui.sheet = null; $modal.innerHTML = ''; render(); return;
     }
     if (what === 'replay') { if (S) { S.seen = {}; save(); } $modal.innerHTML = ''; render(); return; }
@@ -1124,6 +1470,8 @@
   }
   if (S && S.ending && !S.keys.final) S.ending = null;
   render();
+  if (S && S.team) startTeam();
+  window.addEventListener('online', () => { if (S && S.team && !net.unwatch) startTeam(); });
   if (/[?&#]admin\b/.test(location.search + location.hash)) {
     if (ADMIN) adminPanel(); else adminLogin();
   }
