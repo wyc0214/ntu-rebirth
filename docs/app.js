@@ -848,7 +848,7 @@
       return `<section class="doc parts" id="puzzle" data-rk="pp:${c.id}">
         <div class="doc-tab rv">謎題</div>
         ${c.puzzle ? `<div class="prose">${md(c.puzzle)}</div>` : ''}
-        <div class="part-grid">${parts.map((pt, i) => {
+        <div class="part-grid" data-n="${parts.length}">${parts.map((pt, i) => {
           const been = seen(`pt:${c.id}:${i}`);
           return `<button class="part-btn rv ui${been ? ' seen' : ''}" data-act="part" data-id="${esc(c.id)}" data-i="${i}">
             <span class="part-ico" aria-hidden="true"><i></i></span>

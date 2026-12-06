@@ -30,12 +30,13 @@
 | pho-3-1-b.jpg | 辛亥路後門 第一點：IMG_7430.jpeg |
 | pho-3-1-c.png | 辛亥路後門 第一點：newphoto/社科院樹.png（圈出的區域） |
 | pho-3-2-forest.jpg | 辛亥路後門 第二點 故事：newphoto/微光森林.HEIC |
+| pho-3-2-plaque.jpg | 辛亥路後門 第二點 故事：IMG_7439.jpeg（微光森林說明牌） |
 | pho-3-2-tree1.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7395.jpeg |
 | pho-3-2-wall-1.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7392.jpeg（傑出校友牆，第一到第九屆） |
 | pho-3-2-wall-2.jpg | 辛亥路後門 第二點 第一棵樹：IMG_7438.jpeg（傑出校友牆，第十到第十七屆） |
 | pho-3-2-tree2.png | 辛亥路後門 第二點 第二棵樹：image.png（真值表） |
 | pho-3-2-tree3.png | 辛亥路後門 第二點 第三棵樹：image.png（MST） |
-| pho-3-2-tree4.png | 辛亥路後門 第二點 第四棵樹：newphoto/第四顆樹 樹葉.png |
+| pho-3-2-tree4.png | 已不使用（第四棵樹拿掉了，答案的「樓」直接告訴玩家） |
 
 ## 靈魂線
 
@@ -53,12 +54,12 @@
 | hun-2-1-a.jpg | 管院＋二活 第一點：S__127164422_0.jpg |
 | hun-2-1-b.jpg | 管院＋二活 第一點：鹿鳴堂.tif |
 | hun-2-2-a.jpg | 管院＋二活 第二點：S__127164426_0.jpg |
-| hun-2-2-b.png | 管院＋二活 第二點：LIFE.png |
+| hun-2-2-b.png | 管院＋二活 第二點：LIFE_2.png（組員的調整版，多了 Å 方便定位） |
 | hun-2-3-a.jpg | 管院＋二活 第三點：S__127164429_0.jpg |
 | hun-2-3-b.png | 管院＋二活 第三點：opendoc.png |
 | hun-3-1-puzzle.png | 臺大農場 第一點：image.png |
 | hun-3-1-board.jpg | 臺大農場 第一點 題解：IMG_9410_2.heic（生態看板） |
-| hun-3-2-a.png | 臺大農場 第二點：截圖_2026-11-26_晚上7.54.34.png |
+| hun-3-2-a.png | 臺大農場 第二點：截圖_2026-12-03_晚上7.52.08.png（補上「水」的版本） |
 | hun-3-2-b.png | 臺大農場 第二點：image.png |
 | hun-3-2-sign.jpg | 臺大農場 第二點 題解：IMG_9415_2.heic（田心房招牌） |
 | hun-3-3-puzzle.png | 臺大農場 第三點：letter-puzzle.png |
