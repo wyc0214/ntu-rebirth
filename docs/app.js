@@ -907,7 +907,7 @@
     const left = hints.length - shown;
     return `<div class="hints rv ui">
       ${hints.slice(0, shown).map((h, i) => `<div class="hint"><span>提示 ${i + 1}</span>${inline(h)}</div>`).join('')}
-      ${left ? `<button class="link-btn" data-act="hint" data-id="${esc(id)}">需要提示嗎？還有 ${left} 個</button>` : ''}
+      ${left ? `<button class="link-btn" data-act="hint" data-id="${esc(id)}">需要提示嗎？還有 ${left} 個${SC.perHint ? `<small class="hint-cost">每個扣 ${SC.perHint} 分</small>` : ''}</button>` : ''}
     </div>`;
   }
 
@@ -947,7 +947,8 @@
 
   /* ---------- 結局 ---------- */
   /* ---------- 計分與計時 ---------- */
-  const SC = Object.assign({ limit: 120, graduate: 1500, merged: 500, perMinute: 10 }, G.score || {});
+  const SC = Object.assign({ limit: 120, graduate: 1500, merged: 500, perMinute: 10, perHint: 0 }, G.score || {});
+  const hintCount = () => Object.values(S.hints || {}).reduce((a, b) => a + b, 0);
   /** 從開局到現在（或到結局）經過的毫秒 */
   const elapsedMs = () => Math.max(0, (S.ending ? S.ending.at : Date.now()) - S.startedAt);
   /** 超過時限的整分鐘數 */
@@ -956,8 +957,10 @@
     const merged = !!(S.ending && S.ending.type === 'full');
     const over = overMinutes();
     const penalty = over * SC.perMinute;
-    const raw = SC.graduate + (merged ? SC.merged : 0) - penalty;
-    return { merged, over, penalty, total: Math.max(0, raw), max: SC.graduate + SC.merged };
+    const hints = hintCount();
+    const hintPenalty = hints * SC.perHint;
+    const raw = SC.graduate + (merged ? SC.merged : 0) - penalty - hintPenalty;
+    return { merged, over, penalty, hints, hintPenalty, total: Math.max(0, raw), max: SC.graduate + SC.merged };
   }
   const hms = (ms) => {
     const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
@@ -983,7 +986,7 @@
     const who = full ? '魂　魄' : G.lines[S.ending.line].name;
     const sc = scoreOf();
     const credits = full ? creditsOf('pho') + creditsOf('hun') : creditsOf(S.ending.line);
-    const hintsUsed = Object.values(S.hints).reduce((a, b) => a + b, 0);
+    const hintsUsed = hintCount();
     const d = new Date(S.ending.at);
     return `<main class="ending ${full ? 'full' : 'single'}" data-rk="end">
       <h1 class="ending-title rv">${split(full ? fin.fullTitle : fin.singleTitle, full ? 'converge' : 'apart')}</h1>
@@ -1003,6 +1006,7 @@
           <div><dt>畢業</dt><dd>+${SC.graduate}</dd></div>
           <div class="${sc.merged ? '' : 'miss'}"><dt>${sc.merged ? '魂魄合一' : '魂魄沒有合一'}</dt><dd>+${sc.merged ? SC.merged : 0}</dd></div>
           <div class="${sc.over ? 'minus' : ''}"><dt>${sc.over ? `超時 ${sc.over} 分鐘` : `${Math.round(SC.limit / 60 * 10) / 10} 小時內完成`}</dt><dd>${sc.over ? `−${sc.penalty}` : '−0'}</dd></div>
+          ${SC.perHint ? `<div class="${sc.hints ? 'minus' : ''}"><dt>${sc.hints ? `看了 ${sc.hints} 個提示` : '沒有看提示'}</dt><dd>−${sc.hintPenalty}</dd></div>` : ''}
         </dl>
       </section>
       <dl class="stats rv">

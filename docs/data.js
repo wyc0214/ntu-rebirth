@@ -10,7 +10,8 @@ window.GAME = {
   "limit": 120,
   "graduate": 1500,
   "merged": 500,
-  "perMinute": 10
+  "perMinute": 10,
+  "perHint": 10
  },
  "sems": [
   "大一上",

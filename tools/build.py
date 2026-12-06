@@ -307,6 +307,7 @@ def main() -> int:
         "graduate": score_raw.get("graduate", 1500),
         "merged": score_raw.get("merged", 500),
         "perMinute": score_raw.get("per_minute", 10),
+        "perHint": score_raw.get("per_hint", 0),
     }
     for k, v in score.items():
         if not isinstance(v, int) or v < 0:
