@@ -491,10 +491,32 @@ figure.img.is-missing .missing {
   position: absolute; top: 0; right: 0; bottom: 0; width: 42%; z-index: 2; background: var(--night);
   clip-path: polygon(18% 0, 100% 0, 100% 100%, 10% 100%, 22% 88%, 8% 74%, 20% 60%, 6% 46%, 18% 30%, 6% 16%);
 }
+/* 分數：結局頁證書下方 */
+.score { margin: 30px 0 0; padding: 18px 18px 8px; border: 1px solid var(--rim-2); border-radius: 4px; background: rgba(235, 229, 214, 0.03); }
+.score-total { display: flex; align-items: baseline; justify-content: center; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--rim); }
+.score-num { font: 900 52px/1 var(--serif); color: var(--accent); text-shadow: 0 0 24px var(--accent); font-variant-numeric: tabular-nums; }
+.score-max { font-size: 15px; color: var(--dim); }
+.score-rows { margin: 0; }
+.score-rows div { display: flex; justify-content: space-between; padding: 10px 2px; font-size: 15px; border-bottom: 1px dashed var(--rim); }
+.score-rows div:last-child { border-bottom: 0; }
+.score-rows dt { color: var(--moon); }
+.score-rows dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.score-rows .miss dt, .score-rows .miss dd { color: var(--faint); }
+.score-rows .minus dd { color: var(--seal); }
+
+/* 解題畫面的倒數計時 */
+.clock {
+  display: flex; justify-content: flex-end; align-items: baseline; gap: 8px;
+  max-width: 560px; margin: 0 auto; padding: 6px 24px 0; font-size: 12px; color: var(--faint);
+}
+.clock-time { font-size: 14px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.clock.over .clock-label, .clock.over .clock-time, .clock-pen { color: var(--seal); }
+
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 30px 0 0; }
 .stats div { border: 1px solid var(--rim); border-radius: 3px; padding: 10px 6px; text-align: center; }
 .stats dt { font-size: 12px; color: var(--dim); }
 .stats dd { margin: 0; font: 700 20px var(--serif); }
+.stats dd.tnum { font-variant-numeric: tabular-nums; }
 
 /* ---------------------------------------------------------------- 學分簿 */
 #sheet { position: fixed; inset: 0; z-index: 50; }

@@ -6,6 +6,12 @@ window.GAME = {
   "subtitle": "臺大校園實境解謎　躲貓貓第三組",
   "salt": "ntu-rebirth-2399"
  },
+ "score": {
+  "limit": 120,
+  "graduate": 1500,
+  "merged": 500,
+  "perMinute": 10
+ },
  "sems": [
   "大一上",
   "大一下",

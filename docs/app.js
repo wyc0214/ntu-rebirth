@@ -251,6 +251,7 @@
     const me = myUid();
     if (!(d.members || []).includes(me)) return kicked();
     const before = viewSig();
+    const wasLobby = S.stage === 'lobby';
     const r = readRemote(d);
     net.remote = r; net.members = d.members || []; net.lineOf = d.lineOf || {};
     if (r.epoch > (S.epoch || 0)) {
@@ -264,7 +265,7 @@
       if (r.overlapOpen) S.overlapOpen = true;
       if (r.ending && !S.ending) S.ending = r.ending;
     }
-    if (r.startedAt && r.startedAt < S.startedAt) { S.startedAt = r.startedAt; S.gameDate = r.gameDate; }
+    if (r.startedAt && r.stage !== 'lobby' && (wasLobby || r.startedAt < S.startedAt)) { S.startedAt = r.startedAt; S.gameDate = r.gameDate || S.gameDate; }
     const line = net.lineOf[me] || null;
     if (line && S.team.line !== line) { S.team.line = line; S.active = line; S.pos[line] = frontier(line); }
     resetCache();
@@ -292,7 +293,10 @@
     } else if (ep === r.epoch) {
       for (const [k, v] of Object.entries(S.keys)) if (r.keys[k] !== v) { p['keys.' + encK(k)] = v; r.keys[k] = v; }
       for (const [k, v] of Object.entries(S.hints)) if ((r.hints[k] || 0) < v) { p['hints.' + encK(k)] = v; r.hints[k] = v; }
-      if (stageRank(S.stage) > stageRank(r.stage)) p.stage = r.stage = S.stage;
+      if (stageRank(S.stage) > stageRank(r.stage)) {
+        if (r.stage === 'lobby') p.startedAt = r.startedAt = S.startedAt;
+        p.stage = r.stage = S.stage;
+      }
       if (S.merged && !r.merged) p.merged = r.merged = true;
       if (S.overlapOpen && !r.overlapOpen) p.overlapOpen = r.overlapOpen = true;
       if (S.ending && !r.ending) p.ending = r.ending = S.ending;
@@ -770,7 +774,9 @@
   function playScreen() {
     const line = S.active;
     const pos = S.pos[line];
+    const late = SC.limit * 60000 - elapsedMs() < 0;
     return `${topbar()}${progress(line)}
+      <div class="clock${late ? ' over' : ''}" data-clock role="timer" aria-label="遊戲時間，時限 ${SC.limit} 分鐘">${clockHtml()}</div>
       <main class="stage" id="stage">${pos >= 10 ? libraryView(line) : pointView(line, pos)}</main>`;
   }
 
@@ -940,11 +946,42 @@
   }
 
   /* ---------- 結局 ---------- */
+  /* ---------- 計分與計時 ---------- */
+  const SC = Object.assign({ limit: 120, graduate: 1500, merged: 500, perMinute: 10 }, G.score || {});
+  /** 從開局到現在（或到結局）經過的毫秒 */
+  const elapsedMs = () => Math.max(0, (S.ending ? S.ending.at : Date.now()) - S.startedAt);
+  /** 超過時限的整分鐘數 */
+  const overMinutes = () => Math.max(0, Math.floor((elapsedMs() - SC.limit * 60000) / 60000));
+  function scoreOf() {
+    const merged = !!(S.ending && S.ending.type === 'full');
+    const over = overMinutes();
+    const penalty = over * SC.perMinute;
+    const raw = SC.graduate + (merged ? SC.merged : 0) - penalty;
+    return { merged, over, penalty, total: Math.max(0, raw), max: SC.graduate + SC.merged };
+  }
+  const hms = (ms) => {
+    const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
+    return `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`;
+  };
+  function clockHtml() {
+    const left = SC.limit * 60000 - elapsedMs();
+    if (left >= 0) return `<span class="clock-label">剩餘時間</span><span class="clock-time">${hms(left)}</span>`;
+    const over = overMinutes();
+    return `<span class="clock-label">已超時</span><span class="clock-time">${hms(-left)}</span><span class="clock-pen">${over ? `扣 ${over * SC.perMinute} 分` : '下一分鐘開始扣分'}</span>`;
+  }
+  function tickClock() {
+    const el = document.querySelector('[data-clock]');
+    if (!el || !S || S.ending) return;
+    el.innerHTML = clockHtml();
+    el.classList.toggle('over', SC.limit * 60000 - elapsedMs() < 0);
+  }
+  setInterval(tickClock, 1000);
+
   function endingScreen() {
     const fin = box('final');
     const full = S.ending.type === 'full';
     const who = full ? '魂　魄' : G.lines[S.ending.line].name;
-    const mins = Math.max(1, Math.round((S.ending.at - S.startedAt) / 60000));
+    const sc = scoreOf();
     const credits = full ? creditsOf('pho') + creditsOf('hun') : creditsOf(S.ending.line);
     const hintsUsed = Object.values(S.hints).reduce((a, b) => a + b, 0);
     const d = new Date(S.ending.at);
@@ -960,8 +997,16 @@
           ${full ? '' : '<div class="cert-torn" aria-hidden="true"></div>'}
         </div>
       </div>
+      <section class="score rv" aria-label="分數">
+        <div class="score-total"><span class="score-num">${sc.total}</span><span class="score-max">/ ${sc.max} 分</span></div>
+        <dl class="score-rows">
+          <div><dt>畢業</dt><dd>+${SC.graduate}</dd></div>
+          <div class="${sc.merged ? '' : 'miss'}"><dt>${sc.merged ? '魂魄合一' : '魂魄沒有合一'}</dt><dd>+${sc.merged ? SC.merged : 0}</dd></div>
+          <div class="${sc.over ? 'minus' : ''}"><dt>${sc.over ? `超時 ${sc.over} 分鐘` : `${Math.round(SC.limit / 60 * 10) / 10} 小時內完成`}</dt><dd>${sc.over ? `−${sc.penalty}` : '−0'}</dd></div>
+        </dl>
+      </section>
       <dl class="stats rv">
-        <div><dt>用時</dt><dd>${mins} 分鐘</dd></div>
+        <div><dt>用時</dt><dd class="tnum">${hms(elapsedMs())}</dd></div>
         <div><dt>學分</dt><dd>${credits}</dd></div>
         <div><dt>提示</dt><dd>${hintsUsed} 次</dd></div>
       </dl>
@@ -1058,7 +1103,7 @@
       case 'solo': return soloGame();
       case 'join': return joinDialog();
       case 'continue': ui.screen = 'game'; if (S.team) startTeam(); break;
-      case 'to-prologue': S.stage = 'prologue'; break;
+      case 'to-prologue': S.stage = 'prologue'; S.startedAt = Date.now(); break; // 組隊：從大廳按開始才起算時間
       case 'to-first': S.stage = 'first'; break;
       case 'to-choose': S.stage = 'choose'; break;
       case 'choose':

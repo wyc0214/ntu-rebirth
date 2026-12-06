@@ -301,9 +301,21 @@ def main() -> int:
         ck_admin, admin_ans = lock(["ADMIN" + str(meta["admin_password"])], "meta.admin_password")
         boxes["admin"] = seal(ck_admin, keys)
 
+    score_raw = data.get("score", {})
+    score = {
+        "limit": score_raw.get("limit_minutes", 120),
+        "graduate": score_raw.get("graduate", 1500),
+        "merged": score_raw.get("merged", 500),
+        "perMinute": score_raw.get("per_minute", 10),
+    }
+    for k, v in score.items():
+        if not isinstance(v, int) or v < 0:
+            errors.append(f"[score] 的 {k} 要是 0 以上的整數，現在是 {v!r}")
+
     game = {
         "version": 2,
         "meta": {"title": meta["title"], "subtitle": meta.get("subtitle", ""), "salt": salt},
+        "score": score,
         "sems": SEMS,
         "periods": PERIODS,
         "lines": lines,
