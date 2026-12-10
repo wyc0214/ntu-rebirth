@@ -212,6 +212,8 @@ def main() -> int:
             warnings.append(f"{pid}：沒有設定課程")
         for field in ("story", "puzzle", "success"):
             images.update(IMG_RE.findall(raw.get(field, "") or ""))
+        for h in raw.get("hints", []) or []:  # 提示裡也可以放圖
+            images.update(IMG_RE.findall(h))
         parts = []
         for i, part in enumerate(raw.get("parts", []) or []):
             if not (part.get("body") or "").strip():

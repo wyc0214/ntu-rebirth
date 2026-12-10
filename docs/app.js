@@ -938,12 +938,26 @@
     </section>`;
   }
 
+  /** 提示內容：一般是一行字；單獨一行的 ![說明](檔名) 會變成圖片（點一下可以放大） */
+  function hintBody(h) {
+    const out = [];
+    let txt = [];
+    const flush = () => { if (txt.length) { out.push(txt.map(inline).join('<br>')); txt = []; } };
+    String(h).split('\n').forEach((raw) => {
+      const l = raw.trim();
+      const m = l.match(IMG_LINE);
+      if (m) { flush(); out.push(figure(m[2], m[1]).replace('class="img rv"', 'class="img hint-img"')); }
+      else if (l) txt.push(l);
+    });
+    flush();
+    return out.join('');
+  }
   function hintsBlock(id, hints) {
     if (!hints || !hints.length) return '';
     const shown = Math.min(S.hints[id] || 0, hints.length);
     const left = hints.length - shown;
     return `<div class="hints rv ui">
-      ${hints.slice(0, shown).map((h, i) => `<div class="hint"><span>提示 ${i + 1}</span>${inline(h)}</div>`).join('')}
+      ${hints.slice(0, shown).map((h, i) => `<div class="hint"><span>提示 ${i + 1}</span>${hintBody(h)}</div>`).join('')}
       ${left ? `<button class="link-btn" data-act="hint" data-id="${esc(id)}">需要提示嗎？還有 ${left} 個${SC.perHint ? `<small class="hint-cost">每個扣 ${SC.perHint} 分</small>` : ''}</button>` : ''}
     </div>`;
   }
