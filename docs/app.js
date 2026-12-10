@@ -602,7 +602,12 @@
     bg.setTone(document.body.dataset.line);
 
     const inter = pendingInterstitial();
-    if (inter) {
+    if (!gradRun && pendingGrad()) {
+      gradRun = gradReveal().then(() => { gradRun = null; $app.classList.remove('held'); reveal($app); });
+    }
+    if (gradRun) {
+      $app.classList.add('held'); // 畢業動畫播完才顯示結局（中途重畫也不打斷）
+    } else if (inter) {
       $app.classList.add('held');
       interstitial(inter[0], inter[1]).then(() => { $app.classList.remove('held'); reveal($app); });
     } else {
@@ -1096,24 +1101,74 @@
       ${list.length ? '' : '<p class="empty">這學期還沒有拿回任何學分。</p>'}`;
   }
 
-  function overlayView() {
+  /** 疊合的八張小格子。letters 有給的話，每學期底下多一個字母（畢業後才有） */
+  function overlayGrids(letters) {
     const occ = (line, s) => {
       const set = new Set();
       coursesOf(line).filter((c) => c.s === s).forEach((c) => c.slots.forEach(([d, a, b]) => { for (let p = a; p <= b; p++) set.add(d + ',' + p); }));
       return set;
     };
-    const grids = G.sems.map((name, s) => {
+    return G.sems.map((name, s) => {
       const A = occ('hun', s), B = occ('pho', s);
       let cells = '';
+      let k = 0;
       for (let p = 0; p < G.periods.length; p++) for (let d = 0; d < 5; d++) {
         const key = d + ',' + p;
         const cls = A.has(key) && B.has(key) ? 'both' : A.has(key) ? 'a' : B.has(key) ? 'b' : '';
-        cells += `<i class="${cls}"></i>`;
+        cells += cls === 'both' ? `<i class="both" style="--k:${k++}"></i>` : `<i class="${cls}"></i>`;
       }
-      return `<figure class="ov"><div class="ov-grid" style="--s:${s}">${cells}</div><figcaption>${esc(name)}</figcaption></figure>`;
+      return `<figure class="ov" style="--s:${s}"><div class="ov-grid">${cells}</div>${letters ? `<b class="ov-letter">${esc(letters[s] || '')}</b>` : ''}<figcaption>${esc(name)}</figcaption></figure>`;
     }).join('');
+  }
+  /** 最終答案（畢業後才解得開），長度要剛好八個學期才拿來用 */
+  function finalWord() {
+    const f = S && S.keys.final ? box('final') : null;
+    const w = f && f.word ? normalize(f.word).replace(/[^A-Z]/g, '') : '';
+    return w.length === G.sems.length ? w : '';
+  }
+  const graduatedFull = () => !!(S && S.ending && S.ending.type === 'full');
+
+  function overlayView() {
+    const lit = graduatedFull();
     return `<p class="ov-note">兩本學分簿疊在一起。<span><i class="key a"></i>只有魂</span><span><i class="key b"></i>只有魄</span><span><i class="key both"></i>兩邊都有</span></p>
-      <div class="ov-wrap">${grids}</div>`;
+      <div class="ov-wrap${lit ? ' lit' : ''}">${overlayGrids(lit ? finalWord() : '')}</div>`;
+  }
+
+  /* ---------- 畢業動畫：最終答案正確（魂魄合一）之後，學分簿疊合發光，再進結局 ---------- */
+  let gradRun = null;
+  function pendingGrad() {
+    if (!graduatedFull() || ui.screen !== 'game' || seen('grad')) return false;
+    markSeen('grad');
+    return true;
+  }
+  function gradReveal() {
+    return new Promise((resolve) => {
+      if (REDUCED) return resolve();
+      const el = document.createElement('div');
+      el.className = 'grad';
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', '兩本學分簿疊在一起，重疊的格子亮了起來');
+      el.innerHTML = `<div class="grad-in">
+          <p class="grad-k"><span class="g1">兩本學分簿，慢慢疊在一起。</span><span class="g2">墨跡交疊的地方，亮了起來。</span></p>
+          <div class="ov-wrap">${overlayGrids(finalWord())}</div>
+        </div>`;
+      document.body.appendChild(el);
+      const timers = [];
+      let ended = false;
+      const finish = () => {
+        if (ended) return;
+        ended = true;
+        timers.forEach(clearTimeout);
+        el.classList.add('out');
+        setTimeout(() => { el.remove(); resolve(); }, 850);
+      };
+      // 跟 CSS 的時間對齊：第 s 學期在 1100 + s×300ms 開始亮
+      const lastLit = 1100 + (G.sems.length - 1) * 300 + 900;
+      timers.push(setTimeout(() => el.classList.add('go'), 30));
+      timers.push(setTimeout(() => el.classList.add('done'), lastLit));
+      timers.push(setTimeout(finish, lastLit + 1700));
+      el.addEventListener('click', finish);
+    });
   }
 
   /* ================================================================ actions */

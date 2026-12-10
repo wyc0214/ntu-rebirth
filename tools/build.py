@@ -301,6 +301,7 @@ def main() -> int:
         boxes["final"] = seal(ck_final, {
             "fullTitle": fin["ending_full_title"], "full": fin["ending_full"].strip(),
             "singleTitle": fin["ending_single_title"], "single": fin["ending_single"].strip(),
+            "word": fin["final_answers"][0],  # 畢業動畫：每學期底下浮出的字母
         })
         keys["final"] = ck_final.hex()
         # 後台：用後台密碼打開，裡面是所有關卡的金鑰，可以跳關

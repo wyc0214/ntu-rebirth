@@ -573,6 +573,47 @@ figure.img.is-missing .missing {
 .ov-grid i { aspect-ratio: 1; border-radius: 1.5px; background: rgba(235, 229, 214, 0.04); }
 .ov figcaption { text-align: center; font-size: 11px; color: var(--faint); margin-top: 5px; }
 
+/* 畢業之後：重疊的格子亮起來（學分簿裡是靜態的，畢業動畫裡一格一格亮） */
+.ov-grid i { position: relative; }
+.ov-grid i.both::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: #fff6e2; box-shadow: 0 0 6px rgba(255, 240, 200, 0.75); opacity: 0;
+}
+.ov-wrap.lit i.both::after { opacity: 1; }
+.ov-letter {
+  display: block; text-align: center; margin-top: 8px; opacity: 0;
+  font: 900 22px/1 var(--serif); color: #fff6e2; text-shadow: 0 0 14px rgba(255, 240, 200, 0.7);
+}
+.ov-letter + figcaption { margin-top: 4px; }
+.ov-wrap.lit .ov-letter { opacity: 1; }
+
+.grad {
+  position: fixed; inset: 0; z-index: 60; overflow-y: auto; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; padding: 32px 22px;
+  background: rgba(11, 16, 32, 0.97);
+  animation: inter-in 0.6s ease both;
+}
+.grad-in { width: 100%; max-width: 440px; }
+.grad-k { position: relative; text-align: center; margin: 0 0 26px; font: 500 16px/1.7 var(--serif); letter-spacing: 0.08em; color: var(--dim); }
+.grad-k span { display: block; }
+.grad-k .g1 { animation: rise 0.9s ease both 0.2s; }
+.grad-k .g2 { position: absolute; inset: 0; opacity: 0; color: #fff6e2; }
+.grad.done .grad-k .g1 { opacity: 0; transition: opacity 0.6s ease; }
+.grad.done .grad-k .g2 { opacity: 1; transition: opacity 0.9s ease 0.3s; }
+.grad .ov { animation: rise 0.8s ease both; animation-delay: calc(var(--s) * 70ms + 350ms); }
+.grad.go .ov-grid i.both::after {
+  animation: ink-on 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation-delay: calc(1100ms + var(--s) * 300ms + var(--k) * 26ms);
+}
+.grad.go .ov-letter { animation: letter-in 0.8s ease both; animation-delay: calc(1500ms + var(--s) * 300ms); }
+.grad .ov-grid i.a, .grad .ov-grid i.b { transition: opacity 1.2s ease; }
+.grad.done .ov-grid i.a, .grad.done .ov-grid i.b { opacity: 0.22; }
+.grad.done .ov-grid i.both::after { box-shadow: 0 0 9px rgba(255, 240, 200, 0.95); transition: box-shadow 1s ease; }
+.grad.out { animation: grad-out 0.85s ease both; }
+@keyframes ink-on { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+@keyframes letter-in { from { opacity: 0; transform: translateY(10px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes grad-out { 0% { opacity: 1; filter: brightness(1); } 40% { opacity: 1; filter: brightness(1.7); } 100% { opacity: 0; filter: brightness(2.2); } }
+
 /* ---------------------------------------------------------------- 對話框與後台 */
 .modal-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(5, 8, 18, 0.75); animation: fade 0.2s ease; }
 .modal {
