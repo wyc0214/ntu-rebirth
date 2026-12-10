@@ -18,13 +18,13 @@
 | pho-1-2-puzzle.png | 體育場＋博雅 第二點 謎題：image.png |
 | pho-1-3-a.jpg | 體育場＋博雅 第三點 故事：857643_0.jpg |
 | pho-1-3-puzzle.png | 體育場＋博雅 第三點：斑駁紅色公告牌上的人員字樣.png |
-| pho-2-1-puzzle.png | 醉月湖 第一點 謎題：050AF19F-0530-46E8-93A8-D651F2D2B6CF.png |
+| pho-2-1-puzzle.jpg | 醉月湖 第一點 謎題：23D4F3F6-3979-4E54-ACFD-2CDB26DD9D5B.png（12/10 組員重新上傳） |
 | pho-2-1-board.jpg | 醉月湖 第一點 題解：IMG_4650.heic（解析牌） |
 | pho-2-1-next.jpg | 醉月湖 第一點 下一地點：IMG_4636.heic |
 | pho-2-2-a.jpg | 醉月湖 第二點 題解：IMG_4619.heic |
 | pho-2-2-b.jpg | 醉月湖 第二點 題解：IMG_4616.heic |
 | pho-2-2-c.jpg | 醉月湖 第二點 題解：IMG_4638.heic（可能太直接，請確認） |
-| pho-2-3-puzzle.jpg | 醉月湖 第三點 謎題：IMG_4625.heic |
+| pho-2-3-puzzle.jpg | 醉月湖 第三點 謎題：AFCFE0D1-5FD3-4514-947E-43F2D47772BC.jpeg（12/10 組員重新上傳） |
 | pho-2-3-stele.jpg | 醉月湖 第三點 題解：IMG_4605.heic（石碑） |
 | pho-3-1-a.jpg | 辛亥路後門 第一點：IMG_7388.heic（黑影圖） |
 | pho-3-1-b.jpg | 辛亥路後門 第一點：IMG_7430.jpeg |
@@ -43,14 +43,14 @@
 | 檔名 | 來源 |
 | --- | --- |
 | hun-1-1-poem.jpg | 椰林舟山 第一點：E5374C03-CA89-415D-9B82-F6B94ED822B4.jpeg |
-| hun-1-1-building.jpg | 椰林舟山 第一點：newphoto/行政大樓.jpg（正門上窗兩旁的裝飾） |
+| hun-1-1-building.jpg | 椰林舟山 第一點 謎題：B40900B7-DB4A-4EF4-989C-CCE2BC6EE353.jpeg（12/10 組員重新上傳，正門與兩側上窗特寫） |
 | hun-1-2-a.jpg | 椰林舟山 第二點：IMG_4722.jpg |
 | hun-1-2-b.png | 椰林舟山 第二點：螢幕擷取畫面_2026-11-29_142016.png |
 | hun-1-2-c.jpg | 椰林舟山 第二點：S__131014659.jpg |
 | hun-1-2-d.png | 椰林舟山 第二點：螢幕擷取畫面_2026-11-29_142016_-_複製.png |
 | hun-1-2-e.png | 椰林舟山 第二點：文字隨機方向2.png |
 | hun-1-3-photo.jpg | 椰林舟山 第三點：497CD51F-389C-4B12-AA57-0493C3E8EB44.jpg |
-| hun-1-3-tree.png | 椰林舟山 第三點：Tree.png |
+| hun-1-3-tree.png | 椰林舟山 第三點：Tree_v2.png（12/10 組員重新上傳） |
 | hun-2-1-a.jpg | 管院＋二活 第一點：S__127164422_0.jpg |
 | hun-2-1-b.jpg | 管院＋二活 第一點：鹿鳴堂.tif |
 | hun-2-2-a.jpg | 管院＋二活 第二點：S__127164426_0.jpg |
