@@ -13,7 +13,7 @@
   const G = window.GAME;
   if (!G) { document.getElementById('app').textContent = '找不到 data.js，請先執行 python3 tools/build.py'; return; }
   const SALT = G.meta.salt;
-  const LINES = ['pho', 'hun'];
+  const LINES = ['hun', 'pho']; // 教學部長建議：魂線放前面
   const TEAM_ON = !!window.TEAM_MODE;
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || location.href;
   const STORE = 'ntu-rebirth:save:v' + G.version + (window.GAME_CHANNEL ? ':' + window.GAME_CHANNEL : '');
@@ -139,7 +139,7 @@
     const d = new Date();
     return {
       v: G.version, startedAt: Date.now(), gameDate: `${d.getMonth() + 1} 月 ${d.getDate()} 日`,
-      stage: 'prologue', keys: {}, pos: { pho: 1, hun: 1 }, active: 'pho',
+      stage: 'prologue', keys: {}, pos: { pho: 1, hun: 1 }, active: 'hun',
       hints: {}, merged: false, overlapOpen: false, ending: null, seen: {}, part: {}, fill: {},
     };
   }
@@ -694,7 +694,7 @@
             <span class="mask-label">你解出來的字</span>
             <span class="mask-line" aria-hidden="true">${maskCells(f.cells)}</span>
             <input id="mask-in" class="mask-input" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="輸入解出來的英文字母，標點和數字已經填好">
-            <span class="mask-tip">點這裡開始打字，只要打英文字母</span>
+            <span class="mask-tip">點這裡開始打字，只要打英文字母。打錯了？點那一格就能改。</span>
           </label>
           <button class="btn primary block rv ui" data-act="slip-submit">確認</button>
           <p class="feedback" id="fb" aria-live="polite"></p>
@@ -712,7 +712,7 @@
             <span class="lc-desc">${taken === l ? '隊友已經選了這條線。' : esc(G.lines[l].desc)}</span></button>`).join('')}
         </div>
         <p class="feedback" id="fb-choose" aria-live="polite"></p>
-        <p class="fineprint rv ui">${S.team ? '每支手機各選一條線，選了就不能換。' : '單機測試版：選好之後，畫面上方也可以隨時切換到另一條線。'}</p>`, '');
+        ${S.team ? '<p class="fineprint rv ui">每支手機各選一條線，選了就不能換。</p>' : `<div class="solo-tip rv ui"><b>只有一支手機的玩法</b><p>先選一條線，把它走到總圖；再從畫面上方切換到另一條線，也走到總圖。兩條線都抵達，才能讓魂魄合一。</p></div>`}`, '');
     }
     return '';
   }
@@ -748,24 +748,56 @@
     if (!input) return;
     const mask = input.closest('.mask');
     const slots = [...mask.querySelectorAll('.m-slot')];
+    const N = slots.length;
+    const clean = (x) => normalize(x).replace(/[^A-Z]/g, '');
+    let prev = clean(input.value).slice(0, N);
+    const focused = () => document.activeElement === input;
     const paint = () => {
-      const v = normalize(input.value).replace(/[^A-Z]/g, '').slice(0, slots.length);
-      if (input.value !== v) input.value = v;
+      const v = input.value;
+      const a = focused() ? input.selectionStart : v.length;
+      const b = focused() ? input.selectionEnd : v.length;
       slots.forEach((el, i) => {
         el.textContent = v[i] || '';
         el.classList.toggle('filled', i < v.length);
-        el.classList.toggle('cur', i === v.length);
+        el.classList.toggle('cur', a === b && i === a);
+        el.classList.toggle('sel', b > a && i >= a && i < b);
       });
-      mask.classList.toggle('done', v.length === slots.length);
+      mask.classList.toggle('done', v.length === N);
       mask.classList.toggle('started', v.length > 0);
     };
-    input.addEventListener('input', paint);
-    input.addEventListener('focus', () => { mask.classList.add('focus'); const n = input.value.length; input.setSelectionRange(n, n); });
-    input.addEventListener('blur', () => mask.classList.remove('focus'));
+    /* 打字：在中間打字會覆蓋那一格（像填格子），不會把後面的字往後推 */
+    input.addEventListener('input', () => {
+      const raw = input.value;
+      let c = focused() ? (input.selectionStart ?? raw.length) : raw.length;
+      // 游標前面有幾個有效字母，整理之後游標就放在那裡
+      let v = clean(raw);
+      c = clean(raw.slice(0, c)).length;
+      if (v.length === prev.length + 1 && c < v.length) v = v.slice(0, c) + v.slice(c + 1);
+      v = v.slice(0, N);
+      c = Math.min(c, v.length);
+      if (input.value !== v) { input.value = v; if (focused()) input.setSelectionRange(c, c); }
+      prev = v;
+      paint();
+    });
+    /* 點某一格：選起那一格，接著打的字就會取代它 */
+    const slotAt = (x, y) => slots.findIndex((el) => {
+      const r = el.getBoundingClientRect();
+      return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 8 && y <= r.bottom + 8;
+    });
+    const place = (k) => {
+      const n = input.value.length;
+      if (k >= 0 && k < n) input.setSelectionRange(k, k + 1);
+      else input.setSelectionRange(n, n);
+      paint();
+    };
+    // 立刻放一次；有些手機會在 click 之後才放游標，所以下一輪再放一次
+    input.addEventListener('click', (e) => { const k = slotAt(e.clientX, e.clientY); place(k); setTimeout(() => place(k), 0); });
+    input.addEventListener('focus', () => { mask.classList.add('focus'); const n = input.value.length; input.setSelectionRange(n, n); paint(); });
+    input.addEventListener('blur', () => { mask.classList.remove('focus'); paint(); });
+    input.addEventListener('keyup', paint);
+    input.addEventListener('select', paint);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); input.blur(); act('slip-submit'); }
-      // 游標永遠在最後面，避免在看不見的輸入框中間插字
-      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) e.preventDefault();
     });
     paint();
   }
@@ -920,6 +952,7 @@
     if (both && !S.merged) {
       middle = S.overlapOpen
         ? `<section class="doc overlap" data-rk="ov"><div class="doc-tab rv">${esc(lib.overlapTitle)}</div><div class="prose">${md(lib.overlapStory)}</div>
+            ${S.keys.overlap ? '' : hintsBlock('overlap', lib.overlapHints)}
             <form class="answer rv ui" data-form="overlap" autocomplete="off"><input name="ans" placeholder="輸入答案" autocapitalize="characters" spellcheck="false" enterkeyhint="send"><button class="btn primary" type="submit">送出</button></form>
             <p class="feedback" id="fb-overlap" aria-live="polite"></p></section>`
         : `<button class="btn block outline rv ui" data-act="open-overlap">${esc(lib.overlapTitle)}</button>`;
@@ -936,6 +969,7 @@
       <section class="final rv ui">
         <h3>最終答案</h3>
         <p class="warn">答案正確送出後就無法反悔。${S.merged ? '' : '建議等另一條路線的朋友也抵達總圖。'}</p>
+        ${S.merged ? hintsBlock('final', (box('overlap') || {}).finalHints) : ''}
         <form class="answer final-form" data-form="final" autocomplete="off">
           <input name="ans" placeholder="八個英文字母" maxlength="24" autocapitalize="characters" spellcheck="false" enterkeyhint="send">
           <button class="btn primary" type="submit">送出</button>
@@ -1069,17 +1103,16 @@
       return set;
     };
     const grids = G.sems.map((name, s) => {
-      const A = occ('pho', s), B = occ('hun', s);
+      const A = occ('hun', s), B = occ('pho', s);
       let cells = '';
-      let k = 0;
       for (let p = 0; p < G.periods.length; p++) for (let d = 0; d < 5; d++) {
         const key = d + ',' + p;
         const cls = A.has(key) && B.has(key) ? 'both' : A.has(key) ? 'a' : B.has(key) ? 'b' : '';
-        cells += `<i class="${cls}" style="--k:${cls === 'both' ? k++ : 0}"></i>`;
+        cells += `<i class="${cls}"></i>`;
       }
       return `<figure class="ov"><div class="ov-grid" style="--s:${s}">${cells}</div><figcaption>${esc(name)}</figcaption></figure>`;
     }).join('');
-    return `<p class="ov-note">兩本學分簿疊在一起。<span><i class="key a"></i>只有魄</span><span><i class="key b"></i>只有魂</span><span><i class="key both"></i>兩邊都有</span></p>
+    return `<p class="ov-note">兩本學分簿疊在一起。<span><i class="key a"></i>只有魂</span><span><i class="key b"></i>只有魄</span><span><i class="key both"></i>兩邊都有</span></p>
       <div class="ov-wrap">${grids}</div>`;
   }
 

@@ -199,7 +199,7 @@ figure.img.is-missing .missing {
   cursor: text; transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .mask.focus { border-color: var(--moon); box-shadow: 0 0 0 3px rgba(235, 229, 214, 0.08); }
-.mask.done { border-color: var(--hun); }
+.mask.done { border-color: rgba(184, 166, 255, 0.6); }
 .mask-label { display: block; font-size: 13px; color: var(--dim); margin-bottom: 8px; }
 .mask-line { display: flex; flex-wrap: wrap; gap: 10px 14px; }
 .m-word { display: inline-flex; align-items: flex-end; gap: 3px; }
@@ -209,7 +209,9 @@ figure.img.is-missing .missing {
   transition: border-color 0.2s ease;
 }
 .m-slot.filled { border-bottom-color: var(--moon); }
-.mask.focus .m-slot.cur { border-bottom-color: var(--pho); animation: slot 1s steps(1) infinite; }
+.mask.focus .m-slot.cur { border-bottom-color: var(--moon); animation: slot 1s steps(1) infinite; }
+.mask.focus .m-slot.sel { border-bottom-color: var(--moon); background: rgba(184, 166, 255, 0.22); border-radius: 2px 2px 0 0; }
+.m-slot { cursor: pointer; }
 @keyframes slot { 50% { border-bottom-color: transparent; } }
 .m-fixed { height: 32px; display: flex; align-items: flex-end; padding-bottom: 4px; color: #ff8a73; font: 700 20px/1 var(--sans); }
 .mask-input {
@@ -561,20 +563,14 @@ figure.img.is-missing .missing {
 .ov-note { font-size: 13px; color: var(--dim); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 16px; }
 .ov-note span { display: inline-flex; align-items: center; gap: 5px; }
 .key { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
-.key.a { background: rgba(242, 165, 74, 0.3); }
-.key.b { background: rgba(143, 230, 242, 0.28); }
-.key.both { background: var(--moon); box-shadow: 0 0 6px rgba(255, 245, 220, 0.8); }
+/* 疊合：a = 魂、b = 魄；兩邊都有的格子一半一半，不發光，讓玩家自己看出字 */
+.key.a, .ov-grid i.a { background: rgba(143, 230, 242, 0.42); }
+.key.b, .ov-grid i.b { background: rgba(242, 165, 74, 0.45); }
+.key.both, .ov-grid i.both { background: linear-gradient(135deg, rgba(143, 230, 242, 0.42) 50%, rgba(242, 165, 74, 0.45) 50%); }
 .ov-wrap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 10px; }
 .ov { margin: 0; }
 .ov-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.5px; }
 .ov-grid i { aspect-ratio: 1; border-radius: 1.5px; background: rgba(235, 229, 214, 0.04); }
-.ov-grid i.a { background: rgba(242, 165, 74, 0.3); }
-.ov-grid i.b { background: rgba(143, 230, 242, 0.28); }
-.ov-grid i.both {
-  background: #fff6e2; box-shadow: 0 0 6px rgba(255, 240, 200, 0.75);
-  animation: ink 0.6s ease both; animation-delay: calc(var(--s) * 160ms + var(--k) * 30ms + 300ms);
-}
-@keyframes ink { from { background: rgba(235, 229, 214, 0.05); box-shadow: none; transform: scale(0.5); } }
 .ov figcaption { text-align: center; font-size: 11px; color: var(--faint); margin-top: 5px; }
 
 /* ---------------------------------------------------------------- 對話框與後台 */
@@ -666,3 +662,8 @@ figure.img.is-missing .missing {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   #skip { display: none; }
 }
+
+/* 單機模式：選路線時的說明 */
+.solo-tip { margin-top: 18px; padding: 12px 14px; border-radius: 3px; border: 1px solid var(--rim-2); background: rgba(235, 229, 214, 0.03); font-size: 14px; line-height: 1.7; color: var(--dim); }
+.solo-tip b { display: block; color: var(--moon); font-weight: 600; margin-bottom: 2px; }
+.solo-tip p { margin: 0; }

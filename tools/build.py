@@ -257,8 +257,13 @@ def main() -> int:
         "overlapTitle": fin["overlap_title"],
         "overlapStory": fin["overlap_story"].strip(),
         "overlapAns": overlap_ans,
+        "overlapHints": fin.get("overlap_hints", []),
         "finalAns": final_ans,
     }
+    for field in ("overlap_hints", "final_hints"):
+        v = fin.get(field, [])
+        if not (isinstance(v, list) and all(isinstance(x, str) and x.strip() for x in v)):
+            errors.append(f"final.{field} 要是一串文字")
     for field in ("arrive", "overlap_story", "merged", "ending_full", "ending_single"):
         images.update(IMG_RE.findall(fin.get(field, "")))
 
@@ -290,7 +295,8 @@ def main() -> int:
                     payload["library"] = library
                 boxes[pt["id"]] = seal(pt["ck"], payload)
                 keys[pt["id"]] = pt["ck"].hex()
-        boxes["overlap"] = seal(ck_overlap, {"merged": fin["merged"].strip()})
+        boxes["overlap"] = seal(ck_overlap, {"merged": fin["merged"].strip(),
+                                            "finalHints": fin.get("final_hints", [])})
         keys["overlap"] = ck_overlap.hex()
         boxes["final"] = seal(ck_final, {
             "fullTitle": fin["ending_full_title"], "full": fin["ending_full"].strip(),
